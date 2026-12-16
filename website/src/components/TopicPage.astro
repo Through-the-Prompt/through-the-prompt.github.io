@@ -17,9 +17,25 @@ const base = import.meta.env.BASE_URL;
 const stories = await getStories(topic);
 // A backdrop (e.g. <NetworkBackdrop slot="backdrop" />) turns the title into a dark band.
 const band = Astro.slots.has("backdrop");
+import { breadcrumbs, collectionPage } from "../lib/seo";
 ---
 
-<Layout title={`${title} — Through the Prompt`} description={description}>
+<Layout
+    title={`${title} — Through the Prompt`}
+    description={description}
+    jsonLd={[
+        collectionPage(Astro.site, {
+            name: title,
+            description,
+            path: `${base}${topic}/`,
+            items: stories,
+        }),
+        breadcrumbs(Astro.site, [
+            { name: "Home", path: base },
+            { name: title, path: `${base}${topic}/` },
+        ]),
+    ]}
+>
     <main id="main" tabindex="-1">
         {band && (
             <header class="topic-band">

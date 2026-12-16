@@ -9,7 +9,7 @@ import {
     statusLabels,
 } from "../../../lib/content";
 import Layout from "../../../layouts/Layout.astro";
-import { pageTitle } from "../../../lib/seo";
+import { AUTHOR, absolute, breadcrumbs, labEntry, pageTitle } from "../../../lib/seo";
 import "../../../styles/experiment.css";
 
 const base = import.meta.env.BASE_URL;
@@ -38,6 +38,28 @@ import NextUp from "../../../components/NextUp.astro";
 import { getNext } from "../../../lib/content";
 import CoverHero from "../../../components/CoverHero.astro";
 import { coverShareImage } from "../../../lib/cover";
+
+// Search metadata: the write-up, and its place under the Living Lab.
+const entryPath = `${import.meta.env.BASE_URL}lab/experiments/${experiment.id}/`;
+const entryUrl = absolute(entryPath, Astro.site);
+const jsonLd = [
+    labEntry(Astro.site, {
+        title: data.title,
+        description: data.description,
+        url: entryUrl,
+        image: data.cover
+            ? coverShareImage(data.cover)
+            : absolute(`${import.meta.env.BASE_URL}og-default.png`, Astro.site),
+        started: data.startedDate,
+        modified: data.updatedDate,
+        topics: data.topics,
+    }),
+    breadcrumbs(Astro.site, [
+        { name: "Home", path: import.meta.env.BASE_URL },
+        { name: "Living Lab", path: `${import.meta.env.BASE_URL}lab/` },
+        { name: data.title, path: entryPath },
+    ]),
+];
 ---
 
 <Layout
@@ -46,6 +68,12 @@ import { coverShareImage } from "../../../lib/cover";
 
     image={data.cover ? coverShareImage(data.cover) : undefined}
     imageAlt={data.cover?.alt}
+    type="article"
+    published={data.startedDate}
+    modified={data.updatedDate}
+    tags={data.topics}
+    jsonLd={jsonLd}
+    author={AUTHOR.name}
 >
     <main id="main" tabindex="-1" class="experiment-page">
         <div class="experiment-topline">

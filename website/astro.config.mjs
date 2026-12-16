@@ -4,8 +4,35 @@ import tailwindcss from "@tailwindcss/vite";
 import mdx from "@astrojs/mdx";
 import sitemap from "@astrojs/sitemap";
 import { codeTheme } from "./src/lib/code-theme.ts";
+import { readdirSync, readFileSync } from "node:fs";
 
 const isProduction = process.env.NODE_ENV === "production";
+
+// Sitemap <lastmod>: each piece's latest date from its frontmatter (updated,
+// completed, published or started), keyed by its URL path. Listing pages take
+// the newest date of anything on the site.
+const routes = {
+  articles: "articles",
+  videos: "videos",
+  experiments: "lab/experiments",
+  projects: "lab/projects",
+};
+const lastModified = new Map();
+for (const [collection, route] of Object.entries(routes)) {
+  const dir = new URL(`./src/content/${collection}/`, import.meta.url);
+  for (const file of readdirSync(dir).filter((f) => /\.mdx?$/.test(f))) {
+    const text = readFileSync(new URL(file, dir), "utf8");
+    if (/^draft:\s*true/m.test(text)) continue;
+    const dates = [...text.matchAll(/^(?:updatedDate|completedDate|pubDate|startedDate):\s*["']?([\d-]+)/gm)]
+      .map((match) => new Date(match[1]))
+      .filter((date) => !Number.isNaN(date.getTime()));
+    if (dates.length) {
+      const id = file.replace(/\.mdx?$/, "");
+      lastModified.set(`/${route}/${id}/`, new Date(Math.max(...dates)));
+    }
+  }
+}
+const newest = new Date(Math.max(0, ...[...lastModified.values()].map(Number)));
 
 export default defineConfig({
   site: "https://through-the-prompt.github.io",
@@ -52,7 +79,15 @@ export default defineConfig({
 
   integrations: [
     mdx(),
-    sitemap(),
+    sitemap({
+      filter: (page) => !page.includes("/404"),
+      serialize(item) {
+        const path = new URL(item.url).pathname.replace(/^\/website/, "");
+        const date = lastModified.get(path) ?? (lastModified.size ? newest : undefined);
+        if (date) item.lastmod = date.toISOString();
+        return item;
+      },
+    }),
   ],
 
   vite: {

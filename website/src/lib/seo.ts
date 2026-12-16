@@ -7,6 +7,12 @@
 export const SITE_NAME = "Through the Prompt";
 
 /**
+ * Google Search Console: the content value of the HTML-tag verification
+ * method (Settings → Ownership verification → HTML tag). Empty renders nothing.
+ */
+export const GOOGLE_SITE_VERIFICATION = "";
+
+/**
  * The author of every article and video. Add profile URLs (LinkedIn, GitHub,
  * YouTube…) to `sameAs`: they tell search engines these pages and those
  * profiles are the same person.
@@ -164,5 +170,65 @@ export function videoObject(site: URL | undefined, video: VideoInput) {
         contentUrl: `https://www.youtube.com/watch?v=${id}`,
         inLanguage: "en",
         publisher: organization(site),
+    };
+}
+
+interface LabEntryInput {
+    title: string;
+    description: string;
+    url: string;
+    image: string;
+    started: Date;
+    modified?: Date;
+    topics: string[];
+}
+
+/** A Living Lab experiment or project write-up. */
+export function labEntry(site: URL | undefined, entry: LabEntryInput) {
+    return {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        headline: entry.title,
+        description: entry.description,
+        url: entry.url,
+        mainEntityOfPage: { "@type": "WebPage", "@id": entry.url },
+        image: [entry.image],
+        datePublished: entry.started.toISOString(),
+        dateModified: (entry.modified ?? entry.started).toISOString(),
+        keywords: entry.topics.join(", ") || undefined,
+        inLanguage: "en",
+        author: person(site),
+        publisher: organization(site),
+    };
+}
+
+interface CollectionInput {
+    name: string;
+    description: string;
+    path: string;
+    items: { title: string; href: string }[];
+}
+
+/** A listing page (a topic, Explore, the Lab) and the pieces on it, in order. */
+export function collectionPage(site: URL | undefined, page: CollectionInput) {
+    const url = absolute(page.path, site);
+    return {
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        name: page.name,
+        description: page.description,
+        url,
+        inLanguage: "en",
+        isPartOf: { "@type": "WebSite", name: SITE_NAME, url: absolute(base(), site) },
+        mainEntity: {
+            "@type": "ItemList",
+            numberOfItems: page.items.length,
+            itemListElement: page.items.map((item, index) => ({
+                "@type": "ListItem",
+                position: index + 1,
+                name: item.title,
+                url: absolute(item.href, site),
+            })),
+        },
     };
 }

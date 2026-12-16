@@ -10,11 +10,24 @@ import "../../styles/topic.css";
 const all = await getAllContent();
 const experiments = all.filter((item) => item.type === "Experiment");
 const projects = all.filter((item) => item.type === "Project");
+import { breadcrumbs, collectionPage } from "../../lib/seo";
 ---
 
 <Layout
     title="Living Lab — Through the Prompt"
     description="Experiments and projects on AI and software engineering, with notes on what worked and what didn't."
+    jsonLd={[
+        collectionPage(Astro.site, {
+            name: "Living Lab",
+            description: "Experiments and projects on AI and software engineering.",
+            path: `${import.meta.env.BASE_URL}lab/`,
+            items: [...experiments, ...projects],
+        }),
+        breadcrumbs(Astro.site, [
+            { name: "Home", path: import.meta.env.BASE_URL },
+            { name: "Living Lab", path: `${import.meta.env.BASE_URL}lab/` },
+        ]),
+    ]}
 >
     <main id="main" tabindex="-1">
         <header class="topic-band lab-band">

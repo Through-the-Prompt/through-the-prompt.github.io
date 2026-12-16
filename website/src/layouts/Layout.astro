@@ -3,6 +3,7 @@ import { Font } from "astro:assets";
 import "../styles/global.css";
 import Header from "../components/layout/Header.astro";
 import Footer from "../components/layout/Footer.astro";
+import { GOOGLE_SITE_VERIFICATION } from "../lib/seo";
 
 interface Props {
     title?: string;
@@ -21,6 +22,8 @@ interface Props {
     jsonLd?: object | object[];
     /** Byline for articles and videos. */
     author?: string;
+    /** Keep the page out of search results (the 404). */
+    noindex?: boolean;
 }
 
 const {
@@ -36,13 +39,16 @@ const {
     tags = [],
     jsonLd,
     author,
+    noindex = false,
 } = Astro.props;
 
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 const imageURL = /^https?:/.test(image)
     ? image
     : new URL(`${import.meta.env.BASE_URL}${image.replace(/^\//, "")}`, Astro.site).href;
-const isDefaultImage = image === "og-default.png";
+// The default card and cover share images (lib/cover.ts) are both 1200×630;
+// stating the size lets platforms render the preview without fetching first.
+const knownSize = image === "og-default.png" || /[?&]w=1200&h=630/.test(image);
 const structured = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 // Escape "<" so content can never close the script tag early.
 const json = (value: object) => JSON.stringify(value).replace(/</g, "\\u003c");
@@ -57,7 +63,18 @@ const json = (value: object) => JSON.stringify(value).replace(/</g, "\\u003c");
         <title>{title}</title>
         <meta name="description" content={description} />
         {author && <meta name="author" content={author} />}
-        <link rel="canonical" href={canonicalURL} />
+        {noindex ? (
+            <meta name="robots" content="noindex, follow" />
+        ) : (
+            <>
+                <link rel="canonical" href={canonicalURL} />
+                {/* Allow large image previews in Google Search and Discover. */}
+                <meta name="robots" content="index, follow, max-image-preview:large" />
+            </>
+        )}
+        {GOOGLE_SITE_VERIFICATION && (
+            <meta name="google-site-verification" content={GOOGLE_SITE_VERIFICATION} />
+        )}
         <link rel="icon" href={`${import.meta.env.BASE_URL}favicon.ico`} sizes="48x48" />
         <link rel="icon" type="image/svg+xml" href={`${import.meta.env.BASE_URL}favicon.svg`} />
         <link rel="apple-touch-icon" href={`${import.meta.env.BASE_URL}apple-touch-icon.png`} />
@@ -78,8 +95,8 @@ const json = (value: object) => JSON.stringify(value).replace(/</g, "\\u003c");
         <meta property="og:title" content={title} />
         <meta property="og:description" content={description} />
         <meta property="og:image" content={imageURL} />
-        {isDefaultImage && <meta property="og:image:width" content="1200" />}
-        {isDefaultImage && <meta property="og:image:height" content="630" />}
+        {knownSize && <meta property="og:image:width" content="1200" />}
+        {knownSize && <meta property="og:image:height" content="630" />}
         <meta property="og:image:alt" content={imageAlt} />
         {type === "article" && published && <meta property="article:published_time" content={published.toISOString()} />}
         {type === "article" && (modified ?? published) && (

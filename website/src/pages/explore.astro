@@ -26,11 +26,24 @@ const topics = (Object.entries(topicLabels) as [TopicKey, string][])
     .filter((topic) => topic.count > 0);
 
 const entriesLabel = (n: number) => `${n} ${n === 1 ? "entry" : "entries"}`;
+import { breadcrumbs, collectionPage } from "../lib/seo";
 ---
 
 <Layout
     title="Explore — Through the Prompt"
     description="Every article, video, experiment and project on Through the Prompt, with search and filters."
+    jsonLd={[
+        collectionPage(Astro.site, {
+            name: "Explore",
+            description: "Every article, video, experiment and project on Through the Prompt.",
+            path: `${import.meta.env.BASE_URL}explore/`,
+            items,
+        }),
+        breadcrumbs(Astro.site, [
+            { name: "Home", path: import.meta.env.BASE_URL },
+            { name: "Explore", path: `${import.meta.env.BASE_URL}explore/` },
+        ]),
+    ]}
 >
     <main id="main" tabindex="-1">
         <header class="topic-band">
