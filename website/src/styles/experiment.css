@@ -284,6 +284,15 @@
     margin-bottom: 10px;
 }
 
+/* Tailwind's reset removes list markers; bring them back for prose. */
+.experiment-body ul {
+    list-style: disc;
+}
+
+.experiment-body ol {
+    list-style: decimal;
+}
+
 .experiment-body li::marker {
     color: var(--accent-text);
 }

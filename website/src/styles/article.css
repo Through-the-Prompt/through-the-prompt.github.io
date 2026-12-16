@@ -236,6 +236,15 @@
     padding-left: 6px;
 }
 
+/* Tailwind's reset removes list markers; bring them back for prose. */
+.article-body ul {
+    list-style: disc;
+}
+
+.article-body ol {
+    list-style: decimal;
+}
+
 .article-body li::marker {
     color: var(--accent-text);
 }
