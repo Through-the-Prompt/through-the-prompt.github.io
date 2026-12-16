@@ -59,7 +59,7 @@ export function organization(site: URL | undefined) {
             width: 1024,
             height: 1024,
         },
-        email: "hello@through-the-prompt.com",
+        email: "hello@pwilbrink.dev",
     };
 }
 
