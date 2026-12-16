@@ -31,11 +31,19 @@ const statusLabel = statusLabels[data.status] ?? data.status;
 
 
 const relatedItems = await getRelated(data.related);
+const nextItem = await getNext(project.id, "lab", data.related);
+import NextUp from "../../../components/NextUp.astro";
+import { getNext } from "../../../lib/content";
+import CoverHero from "../../../components/CoverHero.astro";
+import { coverShareImage } from "../../../lib/cover";
 ---
 
 <Layout
     title={pageTitle(`${data.title} — Living Lab`)}
     description={data.description}
+
+    image={data.cover ? coverShareImage(data.cover) : undefined}
+    imageAlt={data.cover?.alt}
 >
     <main id="main" tabindex="-1" class="experiment-page">
         <div class="experiment-topline">
@@ -44,20 +52,22 @@ const relatedItems = await getRelated(data.related);
             </a>
         </div>
 
-        <header class="experiment-header">
-            <div class="experiment-id">
-                <span>PROJECT</span>
-            </div>
+        <header class:list={["experiment-header", { "has-cover": data.cover }]}>
+            <CoverHero cover={data.cover}>
+                <div class="experiment-id">
+                    <span>PROJECT</span>
+                </div>
 
-            <div class="experiment-status">
-                <span class={`status-dot ${data.status}`}></span>
-                {statusLabel}
-            </div>
+                <div class="experiment-status">
+                    <span class={`status-dot ${data.status}`}></span>
+                    {statusLabel}
+                </div>
 
-            <h1>
-                {data.title}
-                <span>.</span>
-            </h1>
+                <h1>
+                    {data.title}
+                    <span>.</span>
+                </h1>
+            </CoverHero>
             <p class="experiment-description">{data.description}</p>
 
             <div class="experiment-dates">
@@ -161,6 +171,8 @@ const relatedItems = await getRelated(data.related);
                 </div>
             </article>
         </div>
+
+        {nextItem && <NextUp item={nextItem} />}
 
         {relatedItems.length > 0 && (
             <section class="experiment-related">

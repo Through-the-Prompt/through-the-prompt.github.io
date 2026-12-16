@@ -90,10 +90,15 @@ function getEmbedUrl(url: string): string | null {
 }
 
 const embedUrl = getEmbedUrl(data.videoUrl);
+// With a cover, the player shows it as a poster. A real video then loads only
+// when the reader presses play, so YouTube isn't contacted on page load.
+const poster = data.cover ? coverImage(data.cover) : undefined;
+const autoplayUrl = embedUrl && `${embedUrl}${embedUrl.includes("?") ? "&" : "?"}autoplay=1`;
 // A placeholder URL (e.g. REPLACE_WITH_VIDEO_ID) gets no outbound link.
 const hasRealUrl = !/replace/i.test(data.videoUrl);
 
 const relatedItems = await getRelated(data.related);
+const nextItem = await getNext(video.id, "stories", data.related);
 
 // Search metadata. VideoObject is left out until videoUrl is a real YouTube link.
 const videoPath = `${base}videos/${video.id}/`;
@@ -113,13 +118,17 @@ const jsonLd = [
         { name: data.title, path: videoPath },
     ]),
 ].filter((item) => item !== undefined);
+import NextUp from "../../components/NextUp.astro";
+import { getNext } from "../../lib/content";
+import { coverImage, coverShareImage, creditLink } from "../../lib/cover";
 ---
 
 <Layout
     title={pageTitle(data.title)}
     description={data.description}
     type="video.other"
-    image={data.thumbnail ?? "og-default.png"}
+    image={data.cover ? coverShareImage(data.cover) : data.thumbnail ?? "og-default.png"}
+    imageAlt={data.cover?.alt}
     published={data.pubDate}
     modified={data.updatedDate}
     tags={data.tags}
@@ -165,7 +174,29 @@ const jsonLd = [
         </header>
 
         <section class="video-player-section" aria-label="Video player">
-            {embedUrl ? (
+            {embedUrl && poster && data.cover ? (
+                <div class="video-player">
+                    <button
+                        type="button"
+                        class="video-poster"
+                        data-embed={autoplayUrl}
+                        data-title={data.title}
+                        aria-label={`Play video: ${data.title}`}
+                    >
+                        <img
+                            src={poster.src}
+                            srcset={poster.srcset}
+                            sizes="(min-width: 1280px) 1100px, 88vw"
+                            width={poster.width}
+                            height={poster.height}
+                            alt=""
+                            loading="eager"
+                            decoding="async"
+                        />
+                        <span class="video-play-symbol" aria-hidden="true">▶</span>
+                    </button>
+                </div>
+            ) : embedUrl ? (
                 <div class="video-player">
                     <iframe
                         src={embedUrl}
@@ -177,8 +208,21 @@ const jsonLd = [
                     ></iframe>
                 </div>
             ) : (
-                <div class="video-unavailable">
-                    <span class="video-play-symbol">▶</span>
+                <div class:list={["video-unavailable", { "has-poster": poster }]}>
+                    {poster && data.cover && (
+                        <img
+                            class="video-unavailable-poster"
+                            src={poster.src}
+                            srcset={poster.srcset}
+                            sizes="(min-width: 1280px) 1100px, 88vw"
+                            width={poster.width}
+                            height={poster.height}
+                            alt={data.cover.alt}
+                            loading="eager"
+                            decoding="async"
+                        />
+                    )}
+                    <span class="video-play-symbol" aria-hidden="true">▶</span>
                     {hasRealUrl ? (
                         <>
                             <p>This video can't be played here.</p>
@@ -194,6 +238,16 @@ const jsonLd = [
                         <p>This video isn't available yet. Check back soon.</p>
                     )}
                 </div>
+            )}
+            {data.cover?.credit && (
+                <p class="video-poster-credit">
+                    Cover photo by <a href={creditLink(data.cover.credit.url)}>{data.cover.credit.name}</a>
+                    {/unsplash\.com/.test(data.cover.credit.url) && (
+                        <>
+                            {" "}on <a href={creditLink("https://unsplash.com/")}>Unsplash</a>
+                        </>
+                    )}
+                </p>
             )}
         </section>
 
@@ -243,6 +297,8 @@ const jsonLd = [
             </article>
         </div>
 
+        {nextItem && <NextUp item={nextItem} />}
+
         {relatedItems.length > 0 && (
             <section class="video-related">
                 <div class="video-related-heading">
@@ -270,3 +326,20 @@ const jsonLd = [
         </footer>
     </main>
 </Layout>
+
+<script>
+    // Swap the poster for the YouTube player when the reader presses play.
+    document.querySelectorAll<HTMLButtonElement>(".video-poster").forEach((button) => {
+        button.addEventListener("click", () => {
+            const frame = document.createElement("iframe");
+            frame.src = button.dataset.embed ?? "";
+            frame.title = button.dataset.title ?? "Video";
+            frame.allow =
+                "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+            frame.referrerPolicy = "strict-origin-when-cross-origin";
+            frame.allowFullscreen = true;
+            button.replaceWith(frame);
+            frame.focus();
+        });
+    });
+</script>

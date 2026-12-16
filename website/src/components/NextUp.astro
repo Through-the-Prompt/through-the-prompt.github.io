@@ -1,0 +1,133 @@
+---
+// "Up next": one large link to the next piece, at the end of a detail page.
+import { actionLabels, type ContentItem } from "../lib/content";
+
+interface Props {
+    item: ContentItem;
+}
+
+const { item } = Astro.props;
+---
+
+<nav class="next-up" aria-label="Up next">
+    <a href={item.href}>
+        <span class="next-up-label">Up next</span>
+        <span class="next-up-meta">{item.type}<span aria-hidden="true"> · </span>{item.meta}</span>
+        <span class="next-up-title">{item.title}</span>
+        <span class="next-up-description">{item.description}</span>
+        <span class="next-up-action">
+            {actionLabels[item.type]} <span class="next-up-arrow" aria-hidden="true">→</span>
+        </span>
+    </a>
+</nav>
+
+<style>
+    .next-up {
+        margin-top: 96px;
+        border-top: 1px solid var(--foreground);
+        border-bottom: 1px solid var(--border);
+    }
+
+    a {
+        display: grid;
+        grid-template-columns: 220px minmax(0, 1fr) auto;
+        grid-template-areas:
+            "label meta   action"
+            "label title  action"
+            "label desc   action";
+        column-gap: 80px;
+        row-gap: 12px;
+        align-items: start;
+        padding: 48px 0 52px;
+        color: var(--foreground);
+        text-decoration: none;
+    }
+
+    .next-up-label {
+        grid-area: label;
+        color: var(--accent-text);
+        font: 600 var(--type-label) var(--font-mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+    }
+
+    .next-up-meta {
+        grid-area: meta;
+        color: var(--muted);
+        font: var(--type-label) var(--font-mono);
+        letter-spacing: 0.08em;
+    }
+
+    .next-up-title {
+        grid-area: title;
+        max-width: 22ch;
+        font-family: var(--font-display);
+        font-size: var(--type-headline-sm);
+        font-weight: 800;
+        line-height: 1.08;
+        letter-spacing: -0.035em;
+        transition: color 180ms ease;
+    }
+
+    .next-up-description {
+        grid-area: desc;
+        max-width: 40em;
+        color: var(--muted);
+        font-size: var(--type-body-sm);
+        line-height: 1.6;
+    }
+
+    .next-up-action {
+        grid-area: action;
+        align-self: center;
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        font-size: var(--type-small);
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .next-up-arrow {
+        color: var(--accent-text);
+        transition: transform 180ms ease;
+    }
+
+    a:hover .next-up-title,
+    a:focus-visible .next-up-title {
+        color: var(--accent-text);
+    }
+
+    a:hover .next-up-arrow,
+    a:focus-visible .next-up-arrow {
+        transform: translateX(6px);
+    }
+
+    @media (max-width: 900px) {
+        .next-up {
+            margin-top: 72px;
+        }
+
+        a {
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-areas: "label" "meta" "title" "desc" "action";
+            padding: 36px 0 40px;
+        }
+
+        .next-up-label {
+            margin-bottom: 8px;
+        }
+
+        .next-up-action {
+            justify-self: start;
+            margin-top: 12px;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .next-up-title,
+        .next-up-arrow {
+            transition: none;
+        }
+    }
+</style>

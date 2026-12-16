@@ -202,3 +202,28 @@ export async function getRelated(ids: string[]): Promise<ContentItem[]> {
         .map((id) => all.find((item) => item.id === id))
         .filter((item): item is ContentItem => item !== undefined);
 }
+
+/**
+ * The piece to read after this one: the next older story (articles and
+ * videos), or the next older Lab entry for Lab pages. After the oldest it
+ * wraps round to the newest, so every piece has a next one when there are two
+ * or more. Related items are skipped when there's an alternative, so the
+ * "Up next" link doesn't repeat a card shown under Related.
+ */
+export async function getNext(
+    id: string,
+    pool: "stories" | "lab",
+    skip: string[] = [],
+): Promise<ContentItem | undefined> {
+    const all = await getAllContent();
+    const items = all.filter((item) =>
+        pool === "stories"
+            ? item.type === "Article" || item.type === "Video"
+            : item.type === "Experiment" || item.type === "Project",
+    );
+    const index = items.findIndex((item) => item.id === id);
+    if (index === -1 || items.length < 2) return undefined;
+
+    const ordered = [...items.slice(index + 1), ...items.slice(0, index)];
+    return ordered.find((item) => !skip.includes(item.id)) ?? ordered[0];
+}

@@ -6,7 +6,8 @@ import {
     getRelated,
 } from "../../lib/content";
 import Layout from "../../layouts/Layout.astro";
-import { coverImage, coverShareImage, creditLink } from "../../lib/cover";
+import CoverHero from "../../components/CoverHero.astro";
+import { coverShareImage } from "../../lib/cover";
 import { AUTHOR, absolute, blogPosting, breadcrumbs, pageTitle } from "../../lib/seo";
 import "../../styles/article.css";
 
@@ -47,12 +48,12 @@ const formatLabels: Record<string, string> = {
 };
 
 const relatedItems = await getRelated(data.related);
+const nextItem = await getNext(article.id, "stories", data.related);
 
 const articleUrl = `${base}articles/${article.id}/`;
 
 // Search and link-preview metadata.
 const section = data.topics[0] ? topicLabels[data.topics[0]] : undefined;
-const cover = data.cover ? coverImage(data.cover) : undefined;
 const shareImage = data.cover ? coverShareImage(data.cover) : "og-default.png";
 const jsonLd = [
     blogPosting(Astro.site, {
@@ -76,6 +77,8 @@ const jsonLd = [
         { name: data.title, path: articleUrl },
     ]),
 ];
+import NextUp from "../../components/NextUp.astro";
+import { getNext } from "../../lib/content";
 ---
 
 <Layout
@@ -98,21 +101,7 @@ const jsonLd = [
             </a>
         </div>
 
-        <div class:list={["article-hero", { "has-cover": cover }]}>
-        {cover && data.cover && (
-            <img
-                class="article-cover"
-                src={cover.src}
-                srcset={cover.srcset}
-                sizes="(min-width: 1440px) 1238px, 88vw"
-                width={cover.width}
-                height={cover.height}
-                alt={data.cover.alt}
-                loading="eager"
-                fetchpriority="high"
-                decoding="async"
-            />
-        )}
+        <CoverHero cover={data.cover}>
         <header class="article-header">
             <div class="article-categories">
                 {data.topics.map((topic) => (
@@ -125,22 +114,9 @@ const jsonLd = [
             <h1>{data.title}</h1>
 
         </header>
-        </div>
+        </CoverHero>
 
-        {data.cover?.credit && (
-            <p class="article-cover-credit">
-                Photo by{" "}
-                <a href={creditLink(data.cover.credit.url)}>{data.cover.credit.name}</a>
-                {/unsplash\.com/.test(data.cover.credit.url) && (
-                    <>
-                        {" "}on{" "}
-                        <a href={creditLink("https://unsplash.com/")}>Unsplash</a>
-                    </>
-                )}
-            </p>
-        )}
-
-        <div class="article-intro">
+        <div class:list={["article-intro", { "after-cover": data.cover }]}>
             <p class="article-description">{data.description}</p>
 
             <div class="article-meta">
@@ -214,6 +190,8 @@ const jsonLd = [
                 )}
             </article>
         </div>
+
+        {nextItem && <NextUp item={nextItem} />}
 
         {relatedItems.length > 0 && (
             <section class="related-content">
