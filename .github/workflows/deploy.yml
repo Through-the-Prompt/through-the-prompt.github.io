@@ -1,7 +1,10 @@
-# Builds the design tokens and the website, and publishes website/dist to
-# GitHub Pages (through-the-prompt.github.io).
+# Builds the design tokens and the website, and publishes website/dist to the
+# gh-pages branch, which GitHub Pages serves at through-the-prompt.github.io.
+# Pull request previews live in the same branch under pr-preview/ (see
+# preview.yml), so this deploy leaves that folder alone.
 #
-# One-time setup on GitHub: Settings → Pages → Source: "GitHub Actions".
+# Repository setting: Settings → Pages → Source: "Deploy from a branch",
+# branch gh-pages, folder / (root).
 name: Deploy to GitHub Pages
 
 on:
@@ -10,18 +13,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
-# One deploy at a time; a newer push replaces a queued one, but a running
-# deploy is allowed to finish.
+# Shared with preview.yml: one push to gh-pages at a time.
 concurrency:
-  group: pages
+  group: gh-pages
   cancel-in-progress: false
 
 jobs:
-  build:
+  deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -43,21 +43,15 @@ jobs:
         working-directory: website
 
       # prebuild builds the tokens in ../design, then Astro builds the site
-      # (and validates every article against its schema).
+      # (and validates every piece of content against its schema).
       - name: Build
         run: npm run build
         working-directory: website
 
-      - uses: actions/upload-pages-artifact@v3
+      - name: Publish to gh-pages
+        uses: JamesIves/github-pages-deploy-action@v4
         with:
-          path: website/dist
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          folder: website/dist
+          branch: gh-pages
+          clean-exclude: pr-preview/
+          force: false

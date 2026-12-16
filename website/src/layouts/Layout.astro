@@ -39,8 +39,11 @@ const {
     tags = [],
     jsonLd,
     author,
-    noindex = false,
+    noindex: noindexPage = false,
 } = Astro.props;
+
+// Pull request previews (PUBLIC_PREVIEW=true) stay out of search entirely.
+const noindex = noindexPage || import.meta.env.PUBLIC_PREVIEW === "true";
 
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 const imageURL = /^https?:/.test(image)

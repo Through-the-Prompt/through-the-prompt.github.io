@@ -11,7 +11,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Deploy
 
-`.github/workflows/deploy.yml` runs on every push to `main` (or by hand): `npm ci` in `design/` and `website/`, `npm run build` in `website/` (which builds the tokens first), then publishes `website/dist` to GitHub Pages. Pages must be set to "GitHub Actions" as its source in the repository settings. The repository root is this folder, so both projects are checked out together and `file:../design` resolves.
+GitHub Pages serves the `gh-pages` branch (Settings → Pages → Source: "Deploy from a branch", `gh-pages`, `/`). `website/public/.nojekyll` stops Jekyll from hiding Astro's `_astro/` folder.
+
+- `.github/workflows/deploy.yml` runs on every push to `main` (or by hand): `npm ci` in `design/` and `website/`, `npm run build` in `website/` (tokens first), then publishes `website/dist` to `gh-pages`, leaving `pr-preview/` alone.
+- `.github/workflows/preview.yml` builds every pull request with `BASE_PATH=/pr-preview/pr-<number>/` and `PUBLIC_PREVIEW=true` (which makes every page `noindex`), publishes it to `gh-pages` under `pr-preview/`, comments the link on the PR, and removes it when the PR closes. `robots.txt` disallows `/pr-preview/`.
+
+Both share one concurrency group, so only one of them pushes to `gh-pages` at a time. The repository root is this folder, so both projects are checked out together and `file:../design` resolves.
 
 ## design/
 
