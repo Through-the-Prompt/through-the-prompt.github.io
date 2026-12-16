@@ -17,8 +17,6 @@ featured: false
 draft: true
 ---
 
-import RagArchitecture from "../../components/series/RagArchitecture.astro";
-
 {/* Before publishing: create the companion repository on GitHub (the links below assume github.com/Through-the-Prompt/local-rag-chatbot), set pubDate, and set draft: false. Once part 7 exists, add a screenshot of the finished chat under "What it will do". */}
 
 ## What we're building
@@ -61,7 +59,17 @@ The model never searches anything itself. It only sees what the search hands it,
 
 ## The architecture
 
-<RagArchitecture />
+```mermaid
+flowchart TB
+    angular["<b>Angular</b><br/><small>Chat interface, AG-UI client</small>"]
+    spring["<b>Spring Boot + Spring AI</b><br/><small>Ingestion, retrieval, chat memory</small>"]
+    ollama["<b>Ollama</b><br/><small>Chat model and embedding model</small>"]
+    postgres["<b>PostgreSQL + pgvector</b><br/><small>Chunks and their embeddings</small>"]
+
+    angular <-->|AG-UI over SSE| spring
+    spring <-->|HTTP| ollama
+    spring <-->|JDBC| postgres
+```
 
 - **Ollama** runs two models: a chat model that writes the answers, and an embedding model for both flows above. If you haven't used it, [Running AI locally with Ollama](../../lab/experiments/running-ai-locally/) covers installing it and its command line.
 - **Spring Boot with Spring AI** does the work in between. Spring AI gives us a `ChatClient` for talking to models, a document pipeline for ingestion, and *advisors* that add retrieval and memory to a chat call. It talks to Ollama, and could talk to a hosted model with a configuration change.
@@ -137,7 +145,7 @@ Finally, check that the database starts. `compose.yaml` runs PostgreSQL with the
   ]}
 />
 
-You should see a version number such as `1.0.0`. From part 2 on, you won't run these commands yourself: Spring Boot starts the database when the application starts.
+You should see a version number such as `1.0.0`. From part 3 on, you won't run these commands yourself: Spring Boot starts the database when the application starts.
 
 ## The series
 

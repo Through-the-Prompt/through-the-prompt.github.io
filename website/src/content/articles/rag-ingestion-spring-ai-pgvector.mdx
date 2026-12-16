@@ -1,6 +1,6 @@
 ---
 title: "Getting your documents in: ingestion with Spring AI and pgvector"
-description: "Turning documents into searchable chunks: embeddings, chunking, pgvector through Docker Compose, and Spring AI's ETL pipeline."
+description: "Turning documents into searchable chunks: what embeddings are, splitting by section, pgvector through Docker Compose, and Spring AI's VectorStore, re-embedding only what changed."
 pubDate: 2026-12-16
 topics:
   - artificial-intelligence
@@ -18,30 +18,383 @@ featured: false
 draft: true
 ---
 
-{/* Outline. Replace the notes with the article; keep draft: true until it's ready, and set pubDate on publishing. */}
+{/* Before publishing: set pubDate and draft: false. Results measured on an M1 Pro with 32 GB, nomic-embed-text, 16 Dec 2026. */}
 
-## Goal of this part
-- A vector store filled with the site's articles, queryable by similarity.
+## Where we are
+
+In [part 2](../spring-ai-ollama/) we built a Spring Boot service that streams answers from a local model. Ask it about anything on this site, though, and it can only guess: it has never read the site.
+
+This part gets the documents in. We read this site's articles, split them into chunks, turn each chunk into an embedding and store it in PostgreSQL with pgvector. The model doesn't answer from them yet; that's part 4. But by the end of this part we can ask the database which passages fit a question, and check that the answers make sense.
+
+The highlighted boxes are what this part works on: Spring Boot reads the documents, Ollama embeds them, pgvector stores them.
+
+```mermaid
+flowchart TB
+    angular["<b>Angular</b><br/><small>Chat interface, AG-UI client</small>"]
+    spring["<b>Spring Boot + Spring AI</b><br/><small>Ingestion, retrieval, chat memory</small>"]
+    ollama["<b>Ollama</b><br/><small>Chat model and embedding model</small>"]
+    postgres["<b>PostgreSQL + pgvector</b><br/><small>Chunks and their embeddings</small>"]
+
+    angular <-->|AG-UI over SSE| spring
+    spring <-->|HTTP| ollama
+    spring <-->|JDBC| postgres
+
+    classDef on stroke-width:2px
+    class spring,ollama,postgres on
+```
+
+By the end you'll have:
+
+- PostgreSQL with pgvector, started by Spring Boot when the app starts,
+- the site's articles split into 25 chunks, each knowing its title, section and URL,
+- their embeddings in a `vector_store` table,
+- ingestion that only re-embeds files that changed,
+- a search endpoint that shows what retrieval would hand the model.
+
+The finished code is in the companion repository under the tag [`part-3`](https://github.com/Through-the-Prompt/local-rag-chatbot/tree/part-3).
 
 ## Embeddings in one page
-- What an embedding is, cosine similarity, and why the embedding model must stay the same for indexing and querying.
-- Embedding model via Ollama (e.g. nomic-embed-text); dimensions must match the vector store config.
 
-## pgvector with Docker Compose
-- compose.yaml with the pgvector image; Spring Boot's Docker Compose support starts it automatically.
-- Spring AI pgvector starter and its settings (dimensions, distance type, index, initialize schema). Check current property names.
+An **embedding** is a list of numbers that represents what a piece of text is about. An embedding model reads the text and returns the list; texts about similar things get similar lists. That's what makes search by meaning possible: "How do I run a model on my laptop?" and a passage about installing Ollama share few words, but their embeddings are close.
 
-## The ETL pipeline
-- Reading: a Markdown reader (or Tika for mixed files).
-- Splitting: TokenTextSplitter and chunk size/overlap trade-offs, with an example of a bad split.
-- Metadata: title, URL, date, section heading; needed for citations in part 4.
-- Writing: vectorStore.add / accept; running ingestion on startup vs a command.
+We use **nomic-embed-text**, which you pulled in part 1. Ask Ollama for an embedding directly and you get back 768 numbers:
 
-## Check it works
-- A similaritySearch for a test question; print the top chunks and scores.
+<Terminal command={`curl http://localhost:11434/api/embed -d '{"model": "nomic-embed-text", "input": "Running AI on my laptop"}'`} />
 
-## Re-indexing
-- Stable document IDs, deleting old chunks when a document changes.
+"Close" is measured with **cosine similarity**: roughly, whether two lists of numbers point the same way. Spring AI reports it as a score where 1 means the same direction. In practice, related texts land somewhere around 0.6 to 0.8, and unrelated ones lower. We'll see real numbers at the end of this part.
 
-## End state
-- Tag part-3.
+Two rules follow from this:
+
+- **Use the same embedding model for the documents and the questions.** Numbers from different models aren't comparable, even when the lists happen to be the same length.
+- **The vector size is part of the database schema.** nomic-embed-text makes 768 numbers, so the column is `vector(768)`. Another model may need another size.
+
+## Add pgvector and Docker Compose
+
+Two new dependencies: Spring AI's pgvector store, and Spring Boot's Docker Compose support, which starts the database from part 1's `compose.yaml` when the app starts.
+
+<CodeBlock title="pom.xml (added to dependencies)">
+```xml
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-starter-vector-store-pgvector</artifactId>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-docker-compose</artifactId>
+    <scope>runtime</scope>
+    <optional>true</optional>
+</dependency>
+```
+</CodeBlock>
+
+Then configure them, next to part 2's settings:
+
+<CodeBlock title="application.yaml (added)">
+```yaml
+spring:
+  ai:
+    ollama:
+      embedding:
+        # Must stay the same for documents and questions.
+        model: ${EMBEDDING_MODEL:nomic-embed-text}
+
+    vectorstore:
+      pgvector:
+        # Create the vector_store table (and the vector extension) on startup.
+        initialize-schema: true
+        # nomic-embed-text makes vectors of 768 numbers. Change this with the model.
+        dimensions: 768
+        distance-type: cosine-distance
+        index-type: hnsw
+
+  docker:
+    compose:
+      # compose.yaml lives in the repository root, one level up from backend/.
+      file: ../compose.yaml
+```
+</CodeBlock>
+
+Docker Compose support finds the PostgreSQL container, waits until it's healthy and sets up the `DataSource` for it: no URL or password in the configuration. It recognises the container from the label we put in `compose.yaml` in part 1:
+
+<CodeBlock title="compose.yaml (from part 1)">
+```yaml
+    labels:
+      org.springframework.boot.service-connection: postgres
+```
+</CodeBlock>
+
+With `initialize-schema: true`, Spring AI creates the extension and this table on startup:
+
+<CodeBlock title="The vector_store table">
+```text
+  Column   |    Type     | Nullable |      Default
+-----------+-------------+----------+--------------------
+ id        | uuid        | not null | uuid_generate_v4()
+ content   | text        |          |
+ metadata  | json        |          |
+ embedding | vector(768) |          |
+Indexes:
+    "vector_store_pkey" PRIMARY KEY, btree (id)
+    "spring_ai_vector_index" hnsw (embedding vector_cosine_ops)
+```
+</CodeBlock>
+
+Each chunk is a row: its text, its metadata as JSON, and its embedding. The HNSW index makes nearest-neighbour search fast on large tables; with our 25 rows it hardly matters, but it's the right default.
+
+## The documents
+
+The repository's `corpus/` folder holds the documents: this site's published articles and Lab posts, copied as they are. Its folders mirror the site's URLs, so `corpus/lab/experiments/running-ai-locally.mdx` becomes `https://through-the-prompt.github.io/lab/experiments/running-ai-locally/`. That gives every chunk a link for its citation later.
+
+They're MDX files, not plain Markdown, and that turns out to matter. A command on this site is written as a component, like `<Terminal command="ollama pull llama3.2" />`. Embed that as it stands and the embedding is partly about angle brackets and attribute names.
+
+So a small `MdxCleaner` turns the MDX into plain Markdown first. Its tests show what it does:
+
+<CodeBlock title="CorpusReaderTest.java (excerpt)">
+```java
+String md = MdxCleaner.clean("""
+        <Terminal title="Pull it" commands={["ollama pull llama3.2", "ollama list"]} />
+        """);
+assertThat(md).contains("Pull it:\n\n```bash\nollama pull llama3.2\nollama list\n```");
+```
+</CodeBlock>
+
+Commands become ordinary code blocks, so they stay searchable. `CodeBlock` and `Prompt` keep only their title, and other components and MDX comments disappear. One trap: the cleaner must leave code fences alone. One of the articles contains `import OpenAI from "openai";` inside a code example, and a naive "remove import lines" rule would delete it. The full cleaner is [in the repository](https://github.com/Through-the-Prompt/local-rag-chatbot/blob/part-3/backend/src/main/java/dev/throughtheprompt/ragchat/ingestion/MdxCleaner.java).
+
+## Splitting by section
+
+The plan was to use Spring AI's `MarkdownDocumentReader`, which splits a Markdown file into documents and records each one's heading. On these files it did something else: it started a new document after **every code block**, and the pieces after the first lost their heading. Ollama's Lab post came out as 20 documents, some as short as 34 characters (a single command), and most of them without a section name. The LM Studio post fared the same.
+
+A 33-character chunk makes a poor search result, and a chunk without a section can't be cited properly. Splitting at the headings ourselves is short and predictable:
+
+<CodeBlock title="CorpusReader.java (excerpt)">
+```java
+static List<Document> splitBySection(String markdown, Map<String, Object> metadata) {
+    List<Document> sections = new ArrayList<>();
+    String heading = "Introduction";
+    StringBuilder body = new StringBuilder();
+    boolean inFence = false;
+
+    for (String line : markdown.split("\n", -1)) {
+        if (line.startsWith("```")) inFence = !inFence;
+        if (!inFence && line.matches("#{2,3} .+")) {
+            addSection(sections, heading, body, metadata);
+            heading = line.replaceFirst("#{2,3} ", "").strip();
+            body.setLength(0);
+        } else {
+            body.append(line).append('\n');
+        }
+    }
+    addSection(sections, heading, body, metadata);
+    return sections;
+}
+```
+</CodeBlock>
+
+A line starting with `## ` or `### ` starts a new section, unless it's inside a code fence, where `#` starts a shell comment. Each section becomes a Spring AI `Document` with the metadata we'll need for citations: `source`, `document_title`, `url` and `section`. The three files now give 20 sections, all with their heading, the largest about 2,800 characters.
+
+## From sections to chunks
+
+Most sections are a few hundred words, but some are longer, and a long chunk blurs its meaning: an embedding of a whole section about OpenAI compatibility is a bit about curl, a bit about Python and a bit about TypeScript. Spring AI's `TokenTextSplitter` cuts sections that are too long:
+
+<CodeBlock title="IngestionService.java (excerpt)">
+```java
+this.splitter = TokenTextSplitter.builder()
+        .withChunkSize(chunkSize)       // tokens per chunk, roughly (300)
+        .withKeepSeparator(true)        // keep line breaks, so code stays readable
+        .build();
+```
+</CodeBlock>
+
+Then every chunk gets two more things:
+
+<CodeBlock title="IngestionService.java (excerpt)">
+```java
+List<Document> chunk(CorpusReader.SourceFile file) {
+    List<Document> chunks = new ArrayList<>();
+    for (Document section : file.sections()) {
+        for (Document piece : splitter.apply(List.of(section))) {
+            int index = chunks.size();
+            Map<String, Object> metadata = new HashMap<>(piece.getMetadata());
+            metadata.put("content_hash", file.hash());
+            metadata.put("chunk_index", index);
+
+            String context = file.title() + " › " + metadata.get("section");
+            chunks.add(Document.builder()
+                    .id(stableId(file.source(), index))
+                    .text(context + "\n\n" + piece.getText())
+                    .metadata(metadata)
+                    .build());
+        }
+    }
+    return chunks;
+}
+```
+</CodeBlock>
+
+- **Context on top.** Each chunk starts with its document and section, like "Running AI locally with Ollama › Install Ollama". A chunk that says "run this command" now also says what it's for, and the embedding includes that.
+- **A stable ID.** The same file and position always get the same UUID, so re-ingesting replaces chunks instead of piling up copies.
+
+The result is 25 chunks. Here's the start of one, as it's stored:
+
+<CodeBlock title="A stored chunk">
+```text
+Running AI locally with Ollama › Ollama speaks OpenAI
+
+Besides its own API, Ollama serves OpenAI-compatible endpoints under `/v1`: chat
+completions, completions, models and embeddings. Code written for OpenAI can switch
+to a local model by changing two settings:
+
+- the **base URL**, to `http://localhost:11434/v1`
+- the **model**, to an Ollama model name such as `llama3.2`
+...
+```
+</CodeBlock>
+
+## Storing them, and only what changed
+
+Writing to pgvector is one call: `vectorStore.add(chunks)` asks the embedding model for each chunk's embedding and inserts the rows. Around it, the service decides *what* to write:
+
+<CodeBlock title="IngestionService.java (excerpt)">
+```java
+public synchronized Report ingest() {
+    Map<String, String> stored = storedHashes();
+    List<CorpusReader.SourceFile> files = reader.read();
+    int embedded = 0, unchanged = 0, chunks = 0;
+
+    for (CorpusReader.SourceFile file : files) {
+        if (file.hash().equals(stored.get(file.source()))) {
+            unchanged++;
+            continue;
+        }
+        List<Document> fileChunks = chunk(file);
+        deleteSource(file.source());           // old chunks of this file, if any
+        vectorStore.add(fileChunks);           // embeds each chunk, then inserts it
+        embedded++;
+        chunks += fileChunks.size();
+    }
+
+    Set<String> current = files.stream().map(CorpusReader.SourceFile::source).collect(Collectors.toSet());
+    List<String> gone = stored.keySet().stream().filter(s -> !current.contains(s)).toList();
+    gone.forEach(this::deleteSource);
+
+    return new Report(files.size(), embedded, unchanged, gone.size(), chunks);
+}
+```
+</CodeBlock>
+
+Every chunk carries a SHA-256 hash of its whole file. A file whose hash is already in the store is skipped. A changed file loses its old chunks first, because a shorter version may have fewer of them. And a file that's gone from the corpus has its chunks removed. Deleting uses Spring AI's portable filter expressions:
+
+<CodeBlock title="IngestionService.java (excerpt)">
+```java
+private void deleteSource(String source) {
+    vectorStore.delete(new FilterExpressionBuilder().eq("source", source).build());
+}
+```
+</CodeBlock>
+
+Reading the stored hashes is the one place we go around Spring AI: the `VectorStore` interface has no "list what you have", so a `JdbcClient` reads them from the table directly. That ties this method to pgvector's table layout, which is a fair trade for a few lines.
+
+Ingestion runs when the app starts, and on demand through `POST /api/ingest`. Here's what four runs reported:
+
+<CodeBlock title="Ingestion reports">
+```text
+first start:          {"files":3,"embedded":3,"unchanged":0,"removed":0,"chunks":25}
+again, no changes:    {"files":3,"embedded":0,"unchanged":3,"removed":0,"chunks":0}
+after editing a file: {"files":3,"embedded":1,"unchanged":2,"removed":0,"chunks":9}
+after deleting one:   {"files":2,"embedded":0,"unchanged":2,"removed":1,"chunks":0}
+```
+</CodeBlock>
+
+Embedding all 25 chunks took about two seconds.
+
+## Run it
+
+<Terminal
+  title="Start it"
+  commands={[
+    "cd backend",
+    "./mvnw spring-boot:run",
+  ]}
+/>
+
+The log shows Docker Compose starting PostgreSQL, then the documents being embedded. When you stop the app, Spring Boot stops the container too. The data stays in its Docker volume, so the next start finds nothing to do.
+
+Run it with `./mvnw spring-boot:run`, not `java -jar`. Spring Boot's Maven plugin leaves Docker Compose support out of packaged jars on purpose, because it's a development tool. A jar starts without a database and fails with "Failed to configure a DataSource".
+
+## Does retrieval find the right passages?
+
+Before the model sees any of this, it's worth checking what the search returns. A small endpoint runs a similarity search and nothing else:
+
+<CodeBlock title="IngestionController.java (excerpt)">
+```java
+@GetMapping("/search")
+List<Match> search(@RequestParam String q, @RequestParam(defaultValue = "4") int topK) {
+    List<Document> results = vectorStore.similaritySearch(SearchRequest.builder()
+            .query(q)
+            .topK(topK)
+            .build());
+    return results.stream()
+            .map(d -> new Match(
+                    Math.round(d.getScore() * 1000) / 1000.0,
+                    (String) d.getMetadata().get("document_title"),
+                    (String) d.getMetadata().get("section"),
+                    (String) d.getMetadata().get("url"),
+                    d.getText()))
+            .toList();
+}
+```
+</CodeBlock>
+
+<Terminal command={'curl -G http://localhost:8080/api/search --data-urlencode "q=How do I use Ollama from code written for OpenAI?" --data-urlencode "topK=3"'} />
+
+Here are the top three results for five questions:
+
+<CodeBlock title="Search results (score, document › section)">
+```text
+How do I use Ollama from code written for OpenAI?
+  0.790  Running AI locally with Ollama     › Ollama speaks OpenAI
+  0.748  Running AI locally with LM Studio  › Ollama or LM Studio?
+  0.740  Running AI locally with Ollama     › Ollama speaks OpenAI
+
+What makes something an AI agent?
+  0.820  Beyond the chatbot: understanding  › What makes an agent?
+  0.744  Beyond the chatbot: understanding  › From conversation to action
+  0.714  Beyond the chatbot: understanding  › The loop, in code
+
+What does the identifier option do when loading a model in LM Studio?
+  0.736  Running AI locally with LM Studio  › Where the drop-in stops
+  0.698  Running AI locally with LM Studio  › Use it from the command line
+  0.649  Running AI locally with LM Studio  › Find and download a model
+
+How much memory do I need to run a 13B model?
+  0.521  Running AI locally with Ollama     › Next
+  0.507  Running AI locally with Ollama     › Use it from the command line
+  0.497  Running AI locally with LM Studio  › Find and download a model
+
+How do I bake sourdough bread?
+  0.446  Running AI locally with Ollama     › Install Ollama
+  0.422  Running AI locally with LM Studio  › Install LM Studio
+  0.412  Running AI locally with LM Studio  › Without the desktop app
+```
+</CodeBlock>
+
+What these tell us:
+
+- **Clear questions work well.** The first two find exactly the right sections, with scores around 0.8.
+- **The right passage isn't always first.** `lms load --identifier` is explained under "Use it from the command line", which comes second. The first result mentions identifiers too, but in passing. Handing the model the top three or four chunks, not just one, covers cases like this.
+- **Search always returns something.** Nothing here is about bread, but the sourdough question still gets three results, scoring 0.41 to 0.45. Passed to the model, they're noise at best.
+- **A cut-off score isn't obvious.** The obvious fix for the bread question is a minimum score of, say, 0.5. But the memory question's real answer, the RAM guideline under "Use it from the command line", scores only 0.507: barely above the bread. Set the cut-off a little too high and it's gone.
+
+Part 4 deals with all of these: how many chunks to use, where to put a threshold, and a prompt that lets the model say "the documents don't cover this" instead of answering from noise.
+
+## What can go wrong
+
+- **Changing the embedding model.** The table's column is `vector(768)`. A model with a different size can't write to it: change `dimensions` and start with an empty table. A model with the *same* size is worse, because it fails silently: the new question embeddings don't match the old document embeddings, and our hash check won't notice, since no file changed. Either way, wipe the store and re-embed everything. `docker compose down -v` in the repository root deletes the database volume.
+- **Docker isn't running.** Docker Compose support can't start the database, so the app can't start either. Start Docker Desktop and try again.
+- **A file without frontmatter.** The reader expects frontmatter with a `title`, because citations need one. A file with no frontmatter at all stops ingestion with an error naming the file; give every file in `corpus/` a title.
+
+## Where we are now
+
+The documents are in: 25 chunks with their embeddings, titles, sections and links, kept up to date as files change. And we've seen that retrieval mostly finds the right passages, with some rough edges.
+
+The model still answers without them. In part 4 we connect the two: retrieve the best chunks for every question, put them in the prompt, tell the model to answer only from them, and return the sources with the answer.

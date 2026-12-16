@@ -253,3 +253,109 @@
         color: var(--foreground);
     }
 }
+
+/* Diagrams: Mermaid renders ```mermaid blocks to SVG in the browser (see
+   astro-mermaid in astro.config.mjs). Its "base" theme is overridden here with
+   the site's variables, so diagrams follow light and dark mode. In a
+   flowchart, `class x on` highlights a node in brand orange.
+   The `html` prefix outranks the styles astro-mermaid injects (padding,
+   rounded corners, a faint tint and a loading shimmer). */
+html pre.mermaid,
+html pre.mermaid[data-processed] {
+    display: flex;
+    justify-content: center;
+    min-height: 0;
+    margin: 40px 0;
+    padding: 0 !important;
+    overflow: visible;
+    background: none !important;
+    border: 0;
+    border-radius: 0 !important;
+    animation: none !important;
+    color: var(--foreground);
+    font: inherit;
+}
+
+/* Hide the source text, not the space, until Mermaid has drawn it. */
+html pre.mermaid:not([data-processed]) {
+    color: transparent;
+}
+
+html pre.mermaid svg {
+    max-width: 100%;
+    height: auto;
+}
+
+/* Box and line colours: these change no sizes, so they can be applied after
+   Mermaid has laid the diagram out. */
+html pre.mermaid .node rect,
+html pre.mermaid .node polygon,
+html pre.mermaid .node circle,
+html pre.mermaid .node path {
+    fill: var(--surface) !important;
+    stroke: var(--border) !important;
+    stroke-width: 1px !important;
+}
+
+html pre.mermaid .node.on rect,
+html pre.mermaid .node.on polygon,
+html pre.mermaid .node.on path {
+    stroke: var(--color-brand-orange) !important;
+    stroke-width: 2px !important;
+}
+
+html pre.mermaid .flowchart-link,
+html pre.mermaid .edgePath .path {
+    stroke: var(--muted) !important;
+    stroke-width: 1px !important;
+}
+
+html pre.mermaid marker path,
+html pre.mermaid .marker {
+    fill: var(--muted) !important;
+    stroke: var(--muted) !important;
+}
+
+html pre.mermaid .nodeLabel,
+html pre.mermaid .node text {
+    color: var(--foreground) !important;
+    fill: var(--foreground) !important;
+}
+
+html pre.mermaid .edgeLabel,
+html pre.mermaid .edgeLabel p,
+html pre.mermaid .edgeLabel span,
+html pre.mermaid .labelBkg {
+    background: var(--background) !important;
+    color: var(--muted) !important;
+}
+
+html pre.mermaid .edgeLabel rect {
+    fill: var(--background) !important;
+}
+
+/* Label typography: Mermaid measures labels in a temporary element outside
+   the diagram, so these rules are not scoped to pre.mermaid. Otherwise boxes
+   are sized for one font and drawn with another, and text gets cut off. */
+.nodeLabel {
+    font-family: var(--font-sans);
+    line-height: 1.45;
+}
+
+.nodeLabel b {
+    font-family: var(--font-display);
+    font-weight: 700;
+}
+
+.nodeLabel small {
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.78em;
+    letter-spacing: 0.02em;
+}
+
+.edgeLabel {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+}

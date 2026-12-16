@@ -18,8 +18,6 @@ featured: false
 draft: true
 ---
 
-import RagArchitecture from "../../components/series/RagArchitecture.astro";
-
 {/* Before publishing: set pubDate and draft: false. Timings were measured on an M1 Pro with 32 GB and Llama 3.1 8B (16 Dec 2026). */}
 
 ## Where we are
@@ -28,7 +26,22 @@ In [part 1](../rag-chatbot-local-ai-overview/) we sketched the chatbot and got t
 
 It doesn't know our documents yet; that's parts 3 and 4. This part is about the connection everything else builds on.
 
-<RagArchitecture highlight={["spring", "ollama"]} caption="This part: Spring Boot and Spring AI talking to Ollama." />
+The highlighted boxes are what this part works on: Spring Boot and Spring AI, talking to Ollama.
+
+```mermaid
+flowchart TB
+    angular["<b>Angular</b><br/><small>Chat interface, AG-UI client</small>"]
+    spring["<b>Spring Boot + Spring AI</b><br/><small>Ingestion, retrieval, chat memory</small>"]
+    ollama["<b>Ollama</b><br/><small>Chat model and embedding model</small>"]
+    postgres["<b>PostgreSQL + pgvector</b><br/><small>Chunks and their embeddings</small>"]
+
+    angular <-->|AG-UI over SSE| spring
+    spring <-->|HTTP| ollama
+    spring <-->|JDBC| postgres
+
+    classDef on stroke-width:2px
+    class spring,ollama on
+```
 
 By the end you'll have:
 
