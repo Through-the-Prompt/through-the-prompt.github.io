@@ -40,6 +40,10 @@ const articleSchema = z.object({
     cover: coverSchema,
 
     related: z.array(z.string()).default([]),
+    // Part of a series (src/content/series/<id>.md): which one, and which part.
+    series: z
+        .object({ id: z.string(), part: z.number().int().positive() })
+        .optional(),
 });
 
 const videoSchema = z.object({
@@ -155,7 +159,22 @@ const projects = defineCollection({
     schema: projectSchema,
 });
 
+// A series of articles: its name and introduction. Articles join it with
+// series.id in their frontmatter; parts are ordered by series.part.
+const series = defineCollection({
+    loader: glob({ base: "./src/content/series", pattern: "**/*.{md,mdx}" }),
+    schema: z.object({
+        title: z.string(),
+        description: z.string(),
+        /** How many parts are planned, for "Part 2 of 8". */
+        plannedParts: z.number().int().positive().optional(),
+        draft: z.boolean().default(false),
+        cover: coverSchema,
+    }),
+});
+
 export const collections = {
+    series,
     articles,
     videos,
     experiments,

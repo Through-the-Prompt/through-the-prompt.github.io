@@ -1,0 +1,44 @@
+---
+title: "Conversations that remember: chat memory and guardrails"
+description: "Adding conversation memory with Spring AI, handling follow-up questions in retrieval, and the limits a local model needs: context size, timeouts and tools."
+pubDate: 2026-12-16
+topics:
+  - artificial-intelligence
+  - engineering
+format: tutorial
+tags:
+  - Spring AI
+  - Chat memory
+  - RAG
+series:
+  id: local-rag-chatbot
+  part: 5
+featured: false
+draft: true
+---
+
+{/* Outline. Replace the notes with the article; keep draft: true until it's ready, and set pubDate on publishing. */}
+
+## Goal of this part
+- Multi-turn conversations that survive a restart, without breaking retrieval.
+
+## Chat memory
+- ChatMemory with a message window; the memory advisor on the ChatClient.
+- Persisting with the JDBC repository (same Postgres). Check current names when writing.
+- Conversation IDs: who creates them, how they travel with each request.
+
+## Follow-up questions and retrieval
+- "And what about the second one?" retrieves nothing useful on its own.
+- Fix: rewrite the question with the history before retrieval (query transformer), and order of advisors.
+
+## Guardrails for a local model
+- Context window: count what goes in (system + history + chunks + question); trim history.
+- Timeouts and cancellation; what the user sees when the model is slow.
+- Limiting input size; basic prompt-injection awareness for retrieved text.
+
+## Optional: one tool
+- A @Tool such as "list the newest articles"; when tools beat retrieval.
+- Not every local model supports tool calling well; which one we used.
+
+## End state
+- Tag part-5.

@@ -236,6 +236,15 @@
     padding-left: 6px;
 }
 
+/* Tailwind's reset removes list markers; bring them back for prose. */
+.article-body ul {
+    list-style: disc;
+}
+
+.article-body ol {
+    list-style: decimal;
+}
+
 .article-body li::marker {
     color: var(--accent-text);
 }
@@ -508,4 +517,34 @@
 
 .meta-author:hover {
     color: var(--accent-text);
+}
+
+/* Series line under the byline, and the draft marker shown in local dev. */
+.article-series {
+    margin: 20px 0 0;
+    color: var(--muted);
+    font: var(--type-label) var(--font-mono);
+    letter-spacing: 0.08em;
+}
+
+.article-series a {
+    color: var(--foreground);
+    text-decoration: underline;
+    text-decoration-color: var(--color-brand-orange);
+    text-underline-offset: 4px;
+}
+
+.article-series a:hover {
+    color: var(--accent-text);
+}
+
+.article-draft {
+    width: fit-content;
+    margin: 32px 0 0;
+    padding: 6px 10px;
+    border: 1px dashed var(--accent-text);
+    color: var(--accent-text);
+    font: 600 var(--type-label) var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
 }

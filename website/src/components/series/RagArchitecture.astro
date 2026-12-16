@@ -1,0 +1,200 @@
+---
+// The architecture of the local RAG chatbot series, as real HTML so it reads
+// in both themes, scales with the text and stacks on small screens.
+// Each part can highlight the pieces it works on:
+//   <RagArchitecture highlight={["spring", "ollama"]} />
+type Piece = "angular" | "spring" | "ollama" | "postgres";
+
+interface Props {
+    highlight?: Piece[];
+    caption?: string;
+}
+
+const { highlight = [], caption } = Astro.props;
+const on = (piece: Piece) => highlight.includes(piece);
+---
+
+<figure class="rag-arch" aria-label="Architecture of the chatbot">
+    <div class="rag-arch-grid">
+        <div class:list={["node", "node-angular", { on: on("angular") }]}>
+            <span class="node-name">Angular</span>
+            <span class="node-role">Chat interface, AG-UI client</span>
+        </div>
+
+        <div class="link link-agui" aria-hidden="true"><i class="head head-start"></i><span>AG-UI over SSE</span><i class="head head-end"></i></div>
+
+        <div class:list={["node", "node-spring", { on: on("spring") }]}>
+            <span class="node-name">Spring Boot + Spring AI</span>
+            <span class="node-role">Ingestion, retrieval, chat memory</span>
+        </div>
+
+        <div class="link link-ollama" aria-hidden="true"><i class="head head-start"></i><span>HTTP</span><i class="head head-end"></i></div>
+
+        <div class:list={["node", "node-ollama", { on: on("ollama") }]}>
+            <span class="node-name">Ollama</span>
+            <span class="node-role">Chat model and embedding model</span>
+        </div>
+
+        <div class="link link-postgres" aria-hidden="true"><i class="head head-start"></i><span>JDBC</span><i class="head head-end"></i></div>
+
+        <div class:list={["node", "node-postgres", { on: on("postgres") }]}>
+            <span class="node-name">PostgreSQL + pgvector</span>
+            <span class="node-role">Chunks and their embeddings</span>
+        </div>
+    </div>
+    {caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+    .rag-arch {
+        margin: 40px 0;
+    }
+
+    .rag-arch-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 112px minmax(0, 1.15fr) 72px minmax(0, 1fr);
+        grid-template-rows: auto auto;
+        grid-template-areas:
+            "angular agui spring link-o ollama"
+            "angular agui spring link-p postgres";
+        gap: 16px 0;
+        align-items: stretch;
+    }
+
+    .node {
+        display: grid;
+        align-content: center;
+        gap: 6px;
+        padding: 16px 18px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+    }
+
+    .node.on {
+        border-color: var(--color-brand-orange);
+        box-shadow: inset 3px 0 0 var(--color-brand-orange);
+    }
+
+    .node-name {
+        color: var(--foreground);
+        font-family: var(--font-display);
+        font-size: 1.0625rem;
+        font-weight: 700;
+        line-height: 1.2;
+        letter-spacing: -0.01em;
+    }
+
+    .node-role {
+        color: var(--muted);
+        font: var(--type-label) var(--font-mono);
+        letter-spacing: 0.04em;
+        line-height: 1.5;
+    }
+
+    .node-angular { grid-area: angular; }
+    .node-spring { grid-area: spring; }
+    .node-ollama { grid-area: ollama; }
+    .node-postgres { grid-area: postgres; }
+    .link-agui { grid-area: agui; }
+    .link-ollama { grid-area: link-o; }
+    .link-postgres { grid-area: link-p; }
+
+    /* A two-way connector: a line with an arrowhead at each end. */
+    .link {
+        position: relative;
+        display: grid;
+        place-items: center;
+        min-height: 40px;
+    }
+
+    .link::before {
+        content: "";
+        position: absolute;
+        inset: 50% 8px auto;
+        border-top: 1px solid var(--muted);
+    }
+
+    .link > span {
+        position: relative;
+        transform: translateY(-14px);
+        color: var(--muted);
+        font: var(--type-label) var(--font-mono);
+        letter-spacing: 0.06em;
+        white-space: nowrap;
+    }
+
+    .head {
+        position: absolute;
+        top: calc(50% - 4px);
+        width: 8px;
+        height: 8px;
+        border: solid var(--muted);
+        border-width: 0 0 1px 1px;
+    }
+
+    .head-start {
+        left: 9px;
+        transform: rotate(45deg);
+    }
+
+    .head-end {
+        right: 9px;
+        transform: rotate(-135deg);
+    }
+
+    figcaption {
+        margin-top: 14px;
+        color: var(--muted);
+        font: var(--type-label) var(--font-mono);
+        letter-spacing: 0.04em;
+    }
+
+    /* Narrow screens: one column, top to bottom, connectors vertical. */
+    @media (max-width: 720px) {
+        .rag-arch-grid {
+            /* Ollama and PostgreSQL side by side under Spring, each with
+               its own connector, so neither seems to talk to the other. */
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            grid-template-rows: none;
+            grid-template-areas:
+                "angular angular"
+                "agui agui"
+                "spring spring"
+                "link-o link-p"
+                "ollama postgres";
+            gap: 0 10px;
+        }
+
+        .link {
+            min-height: 48px;
+            justify-items: start;
+            padding-left: 34px;
+        }
+
+        .link::before {
+            inset: 6px auto 6px 22px;
+            border-top: 0;
+            border-left: 1px solid var(--muted);
+        }
+
+        .head {
+            left: 18px;
+            right: auto;
+        }
+
+        .head-start {
+            top: 6px;
+            transform: rotate(135deg);
+        }
+
+        .head-end {
+            top: auto;
+            bottom: 6px;
+            transform: rotate(-45deg);
+        }
+
+        .link > span {
+            transform: none;
+        }
+    }
+</style>

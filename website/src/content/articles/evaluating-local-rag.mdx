@@ -1,0 +1,44 @@
+---
+title: "Is it any good? Evaluating and running local RAG"
+description: "Measuring answer quality with a test set and Spring AI's evaluators, observing the system with Micrometer, and running the whole stack with Docker Compose."
+pubDate: 2026-12-16
+topics:
+  - artificial-intelligence
+  - engineering
+format: deep-dive
+tags:
+  - RAG
+  - Evaluation
+  - Observability
+  - Docker
+series:
+  id: local-rag-chatbot
+  part: 8
+featured: false
+draft: true
+---
+
+{/* Outline. Replace the notes with the article; keep draft: true until it's ready, and set pubDate on publishing. */}
+
+## Goal of this part
+- Know whether the chatbot is good, see what it's doing, and run it anywhere.
+
+## Evaluation
+- A small test set: questions, expected sources, and questions it should refuse.
+- Spring AI evaluators (relevancy, fact-checking) with a local model as judge; their limits.
+- Retrieval metrics: did the expected source appear in the top K?
+- Run it as a test; track scores when changing chunking, models or prompts.
+
+## Observability
+- Spring AI's Micrometer observations: latency, token usage, retrieval time.
+- Traces across retrieve → prompt → generate; a dashboard sketch.
+
+## Running the whole stack
+- One compose.yaml: Ollama, Postgres + pgvector, Spring Boot, Angular (static, behind a proxy).
+- On a server: GPU, OLLAMA_HOST, model warm-up, memory limits.
+
+## What I'd do next
+- Hybrid search (keyword + vector), re-ranking, bigger or different models, a hosted model as fallback.
+
+## Series wrap-up
+- What worked, what didn't, what surprised; link back to part 1.

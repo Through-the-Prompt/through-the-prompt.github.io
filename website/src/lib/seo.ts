@@ -106,6 +106,7 @@ interface ArticleInput {
     section?: string;
     tags: string[];
     wordCount?: number;
+    series?: { name: string; url: string; part: number };
 }
 
 export function blogPosting(site: URL | undefined, article: ArticleInput) {
@@ -122,6 +123,14 @@ export function blogPosting(site: URL | undefined, article: ArticleInput) {
         articleSection: article.section,
         keywords: article.tags.join(", ") || undefined,
         wordCount: article.wordCount,
+        ...(article.series && {
+            position: article.series.part,
+            isPartOf: {
+                "@type": "CreativeWorkSeries",
+                name: article.series.name,
+                url: article.series.url,
+            },
+        }),
         inLanguage: "en",
         author: person(site),
         publisher: organization(site),

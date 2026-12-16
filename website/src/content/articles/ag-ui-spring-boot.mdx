@@ -1,0 +1,46 @@
+---
+title: "AG-UI: a protocol between agents and UIs, in Spring Boot"
+description: "What the AG-UI protocol is, why a chat UI needs more than a text stream, and how to emit AG-UI events from a Spring AI backend."
+pubDate: 2026-12-16
+topics:
+  - artificial-intelligence
+  - engineering
+format: explainer
+tags:
+  - AG-UI
+  - Spring Boot
+  - Streaming
+  - Protocols
+series:
+  id: local-rag-chatbot
+  part: 6
+featured: false
+draft: true
+---
+
+{/* Outline. Replace the notes with the article; keep draft: true until it's ready, and set pubDate on publishing. */}
+
+## Goal of this part
+- The backend speaks AG-UI, so any AG-UI client can drive it.
+
+## The problem
+- Every chat UI invents its own streaming format: text chunks, then ad-hoc JSON for sources, tool calls and errors.
+
+## What AG-UI is
+- An open, event-based protocol between agents and user interfaces, over HTTP with server-sent events.
+- The events we use: run started/finished/error, text message start/content/end, tool call start/args/end, state snapshot/delta. Check the current spec and event names when writing.
+- How a run maps to our chatbot: one question = one run.
+
+## Implementing it in Spring
+- There's a community Java SDK with Spring integrations (checked 16 Dec 2026): com.ag-ui.community:ag-ui-spring-ai-webmvc-boot-starter 2.0.0 (Spring AI 2.x, Boot 4.2), plus a WebFlux variant. It adapts a ChatClient into an AG-UI Agent served at /agent. Source: github.com/ag-ui-protocol/ag-ui, sdks/community/java/spring.
+- Plan: use the starter, but explain the events it emits (curl output), and show where we customise it: sources as state, our RAG ChatClient instead of the default one.
+- Request model: thread ID, run ID, messages.
+- An SSE endpoint that maps the ChatClient Flux to AG-UI events: start, content deltas, end.
+- Sources as state (snapshot when retrieval is done), so the UI can show them before the answer finishes.
+- Errors as RUN_ERROR instead of a broken stream.
+
+## Testing the stream
+- curl -N with a sample request; annotated output.
+
+## End state
+- Tag part-6: an AG-UI endpoint.

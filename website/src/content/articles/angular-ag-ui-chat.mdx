@@ -1,0 +1,44 @@
+---
+title: "The Angular chat: an AG-UI client with signals"
+description: "Building the chat interface in Angular: connecting with the AG-UI client, streaming text with signals, a sources panel, tool calls, and stop and error states."
+pubDate: 2026-12-16
+topics:
+  - artificial-intelligence
+  - engineering
+format: tutorial
+tags:
+  - Angular
+  - AG-UI
+  - TypeScript
+  - Frontend
+series:
+  id: local-rag-chatbot
+  part: 7
+featured: false
+draft: true
+---
+
+{/* Outline. Replace the notes with the article; keep draft: true until it's ready, and set pubDate on publishing. */}
+
+## Goal of this part
+- The complete chatbot, end to end, in the browser.
+
+## Set up
+- New Angular app (standalone components, signals); the AG-UI TypeScript client package. Check current package names and Angular version when writing.
+- Dev proxy to the Spring backend (CORS vs proxy).
+
+## Connecting
+- A ChatService wrapping the AG-UI client: send a message, subscribe to events.
+- Mapping events to signals: messages, streaming text, sources, status.
+
+## The UI
+- Message list rendering streamed text as it arrives; Markdown rendering (and sanitising it).
+- Sources panel from state events, linking to the cited documents.
+- Tool calls shown as they happen.
+- Stop button (abort the run), loading and error states, retry.
+
+## Accessibility and polish
+- aria-live for streamed answers (without announcing every token), focus handling, keyboard submit.
+
+## End state
+- Tag part-7: the full stack running locally.

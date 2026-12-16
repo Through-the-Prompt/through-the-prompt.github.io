@@ -1,0 +1,153 @@
+---
+title: "What we're building: a RAG chatbot on local AI"
+description: "What this series builds, how a RAG chatbot works, the stack we'll use for it, and what your machine needs before we write the first line of code."
+pubDate: 2026-12-16
+topics:
+  - artificial-intelligence
+  - engineering
+format: explainer
+tags:
+  - RAG
+  - Local AI
+  - Architecture
+series:
+  id: local-rag-chatbot
+  part: 1
+featured: false
+draft: true
+---
+
+import RagArchitecture from "../../components/series/RagArchitecture.astro";
+
+{/* Before publishing: create the companion repository on GitHub (the links below assume github.com/Through-the-Prompt/local-rag-chatbot), set pubDate, and set draft: false. Once part 7 exists, add a screenshot of the finished chat under "What it will do". */}
+
+## What we're building
+
+In this series we build a chatbot that answers questions about a set of documents, and shows which documents it used. Everything runs on your own machine: the models, the database and the app. No API keys, no data leaving your laptop.
+
+It's built from parts you'd find in a real Java shop: **Spring Boot** and **Spring AI** on the backend, **Ollama** for the models, **PostgreSQL with pgvector** to search the documents, and an **Angular** frontend. Between the backend and the browser sits **AG-UI**, an open protocol for streaming an AI's answer, and everything around it, to a user interface.
+
+This first part writes no application code. It explains how the pieces fit, why they're there, and gets your machine ready, so the next seven parts can stay focused on building.
+
+## What it will do
+
+You ask a question in a chat window, such as "How do I use Ollama from code written for OpenAI?". The answer appears word by word, and next to it you see the documents it came from, with links to read them.
+
+When the documents don't cover a question, it says so instead of making something up. And you can ask a follow-up, like "and with LM Studio?", without repeating the context.
+
+As example documents we'll use this site's own articles and Lab posts. They're public, you can read the sources it cites, and the answers are easy to check.
+
+## How a RAG chatbot works
+
+A language model only knows what it saw in training. It has never read your documents, and it can't tell you where an answer came from. **Retrieval-augmented generation**, or RAG, fixes both by doing a search first: find the passages that match the question, put them in the prompt, and ask the model to answer from those.
+
+That gives the chatbot two separate flows.
+
+**Ingestion** runs once, and again whenever the documents change:
+
+1. Read each document.
+2. Split it into chunks of a few hundred words, small enough to fit several in a prompt.
+3. Turn each chunk into an **embedding**: a list of numbers that captures its meaning, made by an embedding model. Texts about similar things get similar numbers.
+4. Store the chunks with their embeddings in a vector database.
+
+**Question time** runs for every question:
+
+1. Turn the question into an embedding with the same model.
+2. Find the stored chunks whose embeddings are closest to it.
+3. Build a prompt: instructions, the matching chunks and the question.
+4. Stream the model's answer back, together with the sources of those chunks.
+
+The model never searches anything itself. It only sees what the search hands it, which is also why the answers can name their sources.
+
+## The architecture
+
+<RagArchitecture />
+
+- **Ollama** runs two models: a chat model that writes the answers, and an embedding model for both flows above. If you haven't used it, [Running AI locally with Ollama](../../lab/experiments/running-ai-locally/) covers installing it and its command line.
+- **Spring Boot with Spring AI** does the work in between. Spring AI gives us a `ChatClient` for talking to models, a document pipeline for ingestion, and *advisors* that add retrieval and memory to a chat call. It talks to Ollama, and could talk to a hosted model with a configuration change.
+- **PostgreSQL with pgvector** stores the chunks and their embeddings, and finds the closest ones to a question. Using PostgreSQL means one familiar database instead of a new product to run, and the chat history can live there too.
+- **AG-UI** defines the events between backend and browser: a run starts, text arrives in pieces, a tool is called, state changes, the run ends or fails. A chat UI needs more than a stream of text, and AG-UI saves us from inventing our own format. There's a Java SDK with a Spring AI integration, which we'll use in part 6.
+- **Angular** is the chat interface: it sends questions, renders the answer as it streams in and shows the sources.
+
+## Why RAG, and not training the model?
+
+You can also teach a model new knowledge by fine-tuning it on your documents. For a question-answering bot, RAG is usually the better choice:
+
+- **It stays current.** Add or change a document, re-index it, and the next answer uses it. A fine-tuned model knows what it knew on the day you trained it.
+- **It can cite.** Every answer comes from chunks we retrieved, so we can show them. A fine-tuned model can't tell you where something came from.
+- **It's cheap.** Indexing a few hundred documents takes minutes on a laptop. Training takes a GPU and a lot more care.
+
+Fine-tuning is better at changing *how* a model writes, such as a tone or a format. That's not our problem here.
+
+## Why local?
+
+- **Privacy.** The documents and questions never leave your machine. For internal documentation, that's often the difference between allowed and not allowed.
+- **Cost.** No per-token bill while you experiment, re-index or run evaluations a hundred times.
+- **No keys or accounts.** Clone the code, pull two models, start.
+
+The price is capability and speed. A model that fits on a laptop is smaller than the ones behind hosted APIs, and slower on most machines. RAG helps here: the model doesn't need to *know* the answer, only to read it from the chunks we give it, and small models are much better at that. Because Spring AI abstracts the model, swapping in a hosted one later is a configuration change, not a rewrite.
+
+## What you need
+
+- **Java 21** or newer.
+- **Docker**, for PostgreSQL with pgvector.
+- **Node** 22.22.3+, 24.15+ or 26+, for the Angular frontend in part 7.
+- **Ollama**, running natively rather than in Docker, so it can use your GPU. Docker on macOS can't reach Apple's GPU.
+- **Memory:** 16 GB is comfortable. With 8 GB it works with a smaller chat model, but expect it to be slow.
+
+We'll use two models. **Llama 3.1 8B** writes the answers: small enough for a laptop, and it supports tool calling, which we'll use in part 5. **nomic-embed-text** makes the embeddings: small, fast and made for search. Pull both now:
+
+<Terminal
+  title="Pull the models"
+  commands={[
+    "ollama pull llama3.1:8b",
+    "ollama pull nomic-embed-text",
+  ]}
+/>
+
+With 8 GB of memory, use `llama3.2:3b` as the chat model instead.
+
+The versions used throughout the series, current at the time of writing: Spring Boot 4.2, Spring AI 2.1, PostgreSQL 18 with pgvector 1.0, and Angular 22.
+
+## Get the code
+
+The companion repository has a tag for every part, so you can check out the code exactly as it is at the end of that part. Right now it contains a README, the database setup and a script that checks your machine:
+
+<Terminal
+  title="Clone the repository"
+  commands={[
+    "git clone https://github.com/Through-the-Prompt/local-rag-chatbot.git",
+    "cd local-rag-chatbot",
+    "git checkout part-1",
+  ]}
+/>
+
+<Terminal title="Check your setup" command="./scripts/check-setup.sh" />
+
+The script checks Java, Docker, Node, Ollama and both models, and tells you how to fix anything that's missing. If you picked other models, set `CHAT_MODEL` and `EMBEDDING_MODEL` before running it.
+
+Finally, check that the database starts. `compose.yaml` runs PostgreSQL with the pgvector extension, on a random free port so it can't clash with a database you already run:
+
+<Terminal
+  title="Start the database and check pgvector"
+  commands={[
+    "docker compose up -d --wait",
+    `docker compose exec postgres psql -U ragchat -d ragchat -c "CREATE EXTENSION IF NOT EXISTS vector; SELECT extversion FROM pg_extension WHERE extname = 'vector';"`,
+    "docker compose down",
+  ]}
+/>
+
+You should see a version number such as `1.0.0`. From part 2 on, you won't run these commands yourself: Spring Boot starts the database when the application starts.
+
+## The series
+
+1. **What we're building:** this part.
+2. **Spring AI meets Ollama:** a Spring Boot service that streams answers from a local model.
+3. **Getting your documents in:** chunking, embeddings and storing them in pgvector.
+4. **Grounded answers:** retrieval, a prompt that admits what it doesn't know, and sources.
+5. **Conversations that remember:** chat memory, follow-up questions and limits for a local model.
+6. **AG-UI in Spring Boot:** the backend speaks a protocol any AG-UI client understands.
+7. **The Angular chat:** the frontend, end to end.
+8. **Is it any good?** Evaluation, observability and running the whole stack.
+
+In part 2 we create the Spring Boot project and get our first streamed answer from Llama 3.1.
