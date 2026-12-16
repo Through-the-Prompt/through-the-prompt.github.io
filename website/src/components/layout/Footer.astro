@@ -1,0 +1,49 @@
+---
+import Logo from "./Logo.astro";
+import { aboutLink, sectionLinks } from "../../lib/navigation";
+import "../../styles/layout.css";
+
+const base = import.meta.env.BASE_URL;
+const [explore, ...rest] = sectionLinks;
+const topics = rest.filter((link) => link.label !== "Living Lab");
+const lab = rest.find((link) => link.label === "Living Lab");
+---
+
+<footer class="site-footer">
+    <div class="footer-top">
+        <div>
+            <a class="brand footer-brand" href={base}>
+                <Logo />
+                <span class="brand-name">
+                    THROUGH THE PROMPT<span class="brand-period">.</span>
+                </span>
+            </a>
+
+            <span class="footer-tagline">THINK. BUILD. EXPLORE.</span>
+        </div>
+
+        <nav class="footer-nav" aria-label="Footer">
+            <div class="footer-nav-group">
+                <span class="footer-nav-label" id="footer-read">READ</span>
+                <ul aria-labelledby="footer-read">
+                    <li><a href={explore.href}>{explore.label}</a></li>
+                    {topics.map((link) => (
+                        <li><a href={link.href}>{link.label}</a></li>
+                    ))}
+                </ul>
+            </div>
+            <div class="footer-nav-group">
+                <span class="footer-nav-label" id="footer-build">BUILD</span>
+                <ul aria-labelledby="footer-build">
+                    {lab && <li><a href={lab.href}>{lab.label}</a></li>}
+                    <li><a href={aboutLink.href}>{aboutLink.label}</a></li>
+                </ul>
+            </div>
+        </nav>
+    </div>
+
+    <div class="footer-bottom">
+        <span>© {new Date().getFullYear()} THROUGH THE PROMPT</span>
+        <a href="#top">BACK TO TOP <span aria-hidden="true">↑</span></a>
+    </div>
+</footer>

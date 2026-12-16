@@ -1,0 +1,184 @@
+---
+/**
+ * "Connected systems" from the brand board: a field of nodes and links in
+ * counterlight blue, with an ember cluster around one hub and a wireframe
+ * cube on it. Fades to black behind the copy. Decorative, aria-hidden.
+ */
+
+function rng(seed: number) {
+    return () => {
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        return seed / 4294967296;
+    };
+}
+
+const rand = rng(42);
+const hub = { x: 1265, y: 300 };
+
+type Node = { x: number; y: number; z: number; warm: boolean };
+const nodes: Node[] = [];
+for (let gx = 720; gx <= 1500; gx += 86) {
+    for (let gy = -20; gy <= 600; gy += 86) {
+        if (rand() < 0.28) continue;
+        const x = gx + (rand() - 0.5) * 70;
+        const y = gy + (rand() - 0.5) * 70;
+        const d = Math.hypot(x - hub.x, y - hub.y);
+        nodes.push({
+            x,
+            y,
+            z: rand(),
+            warm: d < 190 && rand() < 0.7,
+        });
+    }
+}
+
+// Link each node to its two nearest neighbours.
+const seen = new Set<string>();
+const links: { a: Node; b: Node; warm: boolean }[] = [];
+nodes.forEach((a, i) => {
+    nodes
+        .map((b, j) => ({ b, j, d: Math.hypot(a.x - b.x, a.y - b.y) }))
+        .filter(({ j, d }) => j !== i && d < 150)
+        .sort((p, q) => p.d - q.d)
+        .slice(0, 2)
+        .forEach(({ b, j }) => {
+            const key = i < j ? `${i}-${j}` : `${j}-${i}`;
+            if (seen.has(key)) return;
+            seen.add(key);
+            links.push({ a, b, warm: a.warm && b.warm });
+        });
+});
+
+// Isometric wireframe cube on the hub.
+const s = 62;
+const iso = (x: number, y: number, z: number) => ({
+    x: hub.x + (x - y) * s * 0.866,
+    y: hub.y + (x + y) * s * 0.5 - z * s,
+});
+const c = {
+    a: iso(-0.5, -0.5, 0.5), b: iso(0.5, -0.5, 0.5), cc: iso(0.5, 0.5, 0.5), d: iso(-0.5, 0.5, 0.5),
+    e: iso(-0.5, -0.5, -0.5), f: iso(0.5, -0.5, -0.5), g: iso(0.5, 0.5, -0.5), h: iso(-0.5, 0.5, -0.5),
+};
+const edges = [
+    [c.a, c.b], [c.b, c.cc], [c.cc, c.d], [c.d, c.a],
+    [c.e, c.f], [c.f, c.g], [c.g, c.h], [c.h, c.e],
+    [c.a, c.e], [c.b, c.f], [c.cc, c.g], [c.d, c.h],
+];
+const f = (n: number) => n.toFixed(1);
+---
+
+<div class="network-backdrop" aria-hidden="true">
+    <svg viewBox="0 0 1440 560" preserveAspectRatio="xMaxYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+            <radialGradient id="nb-sky" cx="0.88" cy="0.55" r="0.5">
+                <stop offset="0" stop-color="#16244a" stop-opacity="0.6" />
+                <stop offset="1" stop-color="#050505" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="nb-hub">
+                <stop offset="0" stop-color="#ff7a00" stop-opacity="0.55" />
+                <stop offset="1" stop-color="#ff7a00" stop-opacity="0" />
+            </radialGradient>
+            <filter id="nb-glow" x="-100%" y="-100%" width="300%" height="300%">
+                <feGaussianBlur stdDeviation="4" />
+            </filter>
+        </defs>
+
+        <rect width="1440" height="560" fill="url(#nb-sky)" />
+        <circle cx={hub.x} cy={hub.y} r="230" fill="url(#nb-hub)" class="amb-breathe" />
+
+        <g stroke-width="1">
+            {links.map(({ a, b, warm }) => (
+                <line
+                    x1={f(a.x)} y1={f(a.y)} x2={f(b.x)} y2={f(b.y)}
+                    stroke={warm ? "#ff7a00" : "#3b82f6"}
+                    class={warm ? "nb-signal" : undefined}
+                    stroke-opacity={warm ? 0.55 : (0.1 + ((a.z + b.z) / 2) * 0.25).toFixed(2)}
+                />
+            ))}
+        </g>
+
+        <g fill="none" stroke="#ff9a40" stroke-width="1.25" stroke-opacity="0.85" class="amb-float">
+            {edges.map(([p, q]) => (
+                <line x1={f(p.x)} y1={f(p.y)} x2={f(q.x)} y2={f(q.y)} />
+            ))}
+        </g>
+
+        <g filter="url(#nb-glow)" class="amb-breathe amb-slow">
+            {nodes.filter((n) => n.warm).map((n) => (
+                <circle cx={f(n.x)} cy={f(n.y)} r={f(3 + n.z * 3)} fill="#ff7a00" opacity="0.7" />
+            ))}
+        </g>
+        {nodes.map((n) => (
+            <circle
+                cx={f(n.x)} cy={f(n.y)} r={f(1.2 + n.z * 2)}
+                fill={n.warm ? "#ffb070" : "#7fb0ff"}
+                opacity={(0.25 + n.z * 0.6).toFixed(2)}
+            />
+        ))}
+    </svg>
+</div>
+
+<style>
+    .network-backdrop {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+
+
+    /* Ambient motion, very slow; off for reduced motion. */
+    @media (prefers-reduced-motion: no-preference) {
+        .amb-breathe { animation: amb-breathe 6s var(--ease-in-out) infinite alternate; }
+        .amb-slow { animation-duration: 8s; animation-delay: -3s; }
+        .amb-float { animation: amb-float 7s var(--ease-in-out) infinite alternate; }
+        /* A pulse of light travelling along each warm link. */
+        .nb-signal {
+            stroke-dasharray: 6 22;
+            animation: amb-march 2.4s linear infinite;
+        }
+    }
+
+    @keyframes amb-breathe {
+        from { opacity: 0.6; }
+        to { opacity: 1; }
+    }
+
+    @keyframes amb-float {
+        from { transform: translateY(0); }
+        to { transform: translateY(-7px); }
+    }
+
+    @keyframes amb-spin {
+        to { transform: rotate(360deg); }
+    }
+
+    @keyframes amb-march {
+        to { stroke-dashoffset: -28; }
+    }
+
+    .network-backdrop::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background:
+            linear-gradient(to top, #050505 0%, transparent 25%),
+            linear-gradient(to right, #050505 0%, #050505 34%, rgb(5 5 5 / 0.6) 55%, transparent 72%);
+    }
+
+    /* Once the title runs under the art, dim the art to a texture. */
+    @media (max-width: 1180px) {
+        .network-backdrop::after {
+            background:
+                linear-gradient(to top, #050505 0%, transparent 30%),
+                linear-gradient(to right, #050505 0%, rgb(5 5 5 / 0.85) 40%, rgb(5 5 5 / 0.35) 100%);
+        }
+    }
+</style>

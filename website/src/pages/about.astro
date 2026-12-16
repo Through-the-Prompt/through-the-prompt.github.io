@@ -1,0 +1,115 @@
+---
+import Layout from "../layouts/Layout.astro";
+import MarkBackdrop from "../components/MarkBackdrop.astro";
+import { person } from "../lib/seo";
+import "../styles/topic.css";
+import "../styles/about.css";
+
+const base = import.meta.env.BASE_URL;
+
+const sections = [
+    {
+        name: "Artificial Intelligence",
+        description: "How language models and agents work, and where they break.",
+        href: `${base}artificial-intelligence/`,
+    },
+    {
+        name: "Engineering",
+        description: "Architecture, system design and the work of shipping software.",
+        href: `${base}engineering/`,
+    },
+    {
+        name: "Perspectives",
+        description: "Opinion pieces on what the technology changes, and what it doesn't.",
+        href: `${base}perspectives/`,
+    },
+    {
+        name: "Living Lab",
+        description: "Experiments and projects, with notes on what worked and what didn't.",
+        href: `${base}lab/`,
+    },
+];
+---
+
+<Layout
+    title="About — Through the Prompt"
+    description="Through the Prompt publishes articles, videos and experiments on AI systems and software engineering."
+    jsonLd={{ "@context": "https://schema.org", ...person(Astro.site) }}
+>
+    <main id="main" tabindex="-1">
+        <header class="topic-band">
+            <MarkBackdrop />
+            <div class="topic-band-inner">
+                <h1>About<span class="accent">.</span></h1>
+                <p class="topic-intro about-lead">
+                    Through the Prompt is about building software now that
+                    language models are part of it: how the models and agents
+                    work, how to design systems around them, and what that
+                    changes about the job. It's written by Pascal Wilbrink.
+                </p>
+            </div>
+        </header>
+
+        <div class="about-page">
+
+        <section class="about-section" aria-labelledby="about-what">
+            <h2 id="about-what">What's here</h2>
+            <p>
+                Articles and videos, sorted into three topics, and a lab where
+                we build small things to test the ideas.
+            </p>
+            <ul class="about-sections" role="list">
+                {sections.map((section, index) => (
+                    <li class="reveal-row" style={`--stagger: ${index}`}>
+                        <a href={section.href}>
+                            <span class="about-section-name">{section.name}</span>
+                            <span class="about-section-description">{section.description}</span>
+                            <span class="about-section-arrow" aria-hidden="true">→</span>
+                        </a>
+                    </li>
+                ))}
+            </ul>
+        </section>
+
+        <section class="about-section" aria-labelledby="about-who">
+            <h2 id="about-who">Who writes it</h2>
+            <p>
+                Pascal Wilbrink is a software architect with more than ten
+                years of experience designing Java systems, and now works in
+                AI engineering: bringing models and agents into production
+                software. Through the Prompt is where Pascal writes up what
+                that involves, including what broke and what it cost.
+            </p>
+        </section>
+
+        <section class="about-section" aria-labelledby="about-how">
+            <h2 id="about-how">How we work</h2>
+            <p>
+                We write about things we have tried. Where a claim depends on a
+                model version, a library or a benchmark, we say which one.
+            </p>
+            <p>
+                The Living Lab keeps the experiments that failed as well as the
+                ones that worked, because the failures are usually where the
+                useful detail is.
+            </p>
+        </section>
+
+        <section class="about-section" aria-labelledby="about-contact">
+            <h2 id="about-contact">Contact</h2>
+            <p>
+                Corrections, questions and suggestions are welcome at{" "}
+                <a class="about-inline-link" href="mailto:hello@through-the-prompt.com">hello@through-the-prompt.com</a>.
+                To get new pieces as they're published, use the{" "}
+                <a class="about-inline-link" href={`${base}rss.xml`}>RSS feed</a>.
+            </p>
+            <p>
+                Pascal is on{" "}
+                <a class="about-inline-link" href="https://www.linkedin.com/in/pascal-wilbrink" rel="me">LinkedIn</a>{" "}
+                and{" "}
+                <a class="about-inline-link" href="https://github.com/pascalwilbrink" rel="me">GitHub</a>.
+            </p>
+        </section>
+        </div>
+    </main>
+</Layout>

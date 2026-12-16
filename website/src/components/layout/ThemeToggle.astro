@@ -1,0 +1,78 @@
+<button
+    class="theme-toggle"
+    type="button"
+    aria-label="Dark mode"
+    aria-pressed="false"
+>
+    <span class="theme-icon" aria-hidden="true">
+        ◐
+    </span>
+    <span class="theme-label">Dark mode</span>
+</button>
+
+<script>
+    const button = document.querySelector<HTMLButtonElement>(".theme-toggle");
+
+    function updateTheme(theme: "light" | "dark") {
+        document.documentElement.dataset.theme = theme;
+
+        if (button) {
+            const isDark = theme === "dark";
+            // A toggle keeps one name ("Dark mode"); aria-pressed says whether it is on.
+            button.setAttribute("aria-pressed", String(isDark));
+        }
+    }
+
+    // The inline script in Layout.astro has already set data-theme.
+    updateTheme(
+        document.documentElement.dataset.theme === "dark" ? "dark" : "light",
+    );
+
+    button?.addEventListener("click", () => {
+        const nextTheme =
+            document.documentElement.dataset.theme === "dark"
+                ? "light"
+                : "dark";
+
+        localStorage.setItem("theme", nextTheme);
+        updateTheme(nextTheme);
+    });
+</script>
+
+<style>
+    .theme-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 0;
+        border: 0;
+        background: transparent;
+        color: var(--foreground);
+        cursor: pointer;
+        font-size: var(--type-ui);
+    }
+
+    .theme-icon {
+        color: var(--accent-text);
+        font-size: var(--type-lead);
+    }
+
+    .theme-toggle[aria-pressed="true"] .theme-label {
+        text-decoration: underline;
+        text-decoration-color: var(--color-brand-orange);
+        text-underline-offset: 6px;
+    }
+
+    /* The button keeps its aria-label; only the visible word goes. */
+    @media (max-width: 760px) {
+        .theme-toggle {
+            min-width: 44px;
+            min-height: 44px;
+            justify-content: center;
+        }
+
+        .theme-label {
+            display: none;
+        }
+    }
+</style>

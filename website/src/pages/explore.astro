@@ -1,0 +1,192 @@
+---
+import Layout from "../layouts/Layout.astro";
+import EntryList from "../components/EntryList.astro";
+import LensBackdrop from "../components/LensBackdrop.astro";
+import { getAllContent, topicLabels, type TopicKey } from "../lib/content";
+import "../styles/topic.css";
+import "../styles/explore.css";
+
+const items = await getAllContent();
+
+const types = (["Article", "Video", "Experiment", "Project"] as const)
+    .map((type) => ({
+        value: type.toLowerCase(),
+        label: `${type}s`,
+        count: items.filter((item) => item.type === type).length,
+    }))
+    .filter((type) => type.count > 0);
+
+// Only topics with something in them: an empty filter is a dead end.
+const topics = (Object.entries(topicLabels) as [TopicKey, string][])
+    .map(([value, label]) => ({
+        value,
+        label,
+        count: items.filter((item) => item.topicKeys.includes(value)).length,
+    }))
+    .filter((topic) => topic.count > 0);
+
+const entriesLabel = (n: number) => `${n} ${n === 1 ? "entry" : "entries"}`;
+---
+
+<Layout
+    title="Explore — Through the Prompt"
+    description="Every article, video, experiment and project on Through the Prompt, with search and filters."
+>
+    <main id="main" tabindex="-1">
+        <header class="topic-band">
+            <LensBackdrop />
+            <div class="topic-band-inner">
+                <h1>Explore<span class="accent">.</span></h1>
+                <p class="topic-intro">
+                    Everything published on the site: articles, videos,
+                    experiments and projects, newest first.
+                </p>
+            </div>
+        </header>
+
+        <div class="topic-page explore-page">
+
+        <section class="topic-latest" aria-labelledby="explore-heading">
+            <h2 id="explore-heading" class="visually-hidden">All entries</h2>
+
+            <form class="explore-tools" role="search" id="explore-tools">
+                <label class="explore-search">
+                    <span class="visually-hidden">Search</span>
+                    <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18">
+                        <circle cx="8.5" cy="8.5" r="5.75" fill="none" stroke="currentColor" stroke-width="1.5" />
+                        <path d="M13 13l4.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" />
+                    </svg>
+                    <input
+                        id="explore-query"
+                        name="q"
+                        type="search"
+                        placeholder="Search by title, topic or tool"
+                        autocomplete="off"
+                    />
+                </label>
+
+                <div class="explore-filters">
+                    <fieldset class="chip-group">
+                        <legend class="visually-hidden">Type</legend>
+                        <label class="chip">
+                            <input type="radio" name="type" value="" checked />
+                            <span>All</span>
+                        </label>
+                        {types.map((type) => (
+                            <label class="chip">
+                                <input type="radio" name="type" value={type.value} />
+                                <span>{type.label}</span>
+                                <span class="chip-count">{type.count}</span>
+                            </label>
+                        ))}
+                    </fieldset>
+
+                    {topics.length > 1 && (
+                        <fieldset class="chip-group">
+                            <legend class="visually-hidden">Topic</legend>
+                            <label class="chip">
+                                <input type="radio" name="topic" value="" checked />
+                                <span>All topics</span>
+                            </label>
+                            {topics.map((topic) => (
+                                <label class="chip">
+                                    <input type="radio" name="topic" value={topic.value} />
+                                    <span>{topic.label}</span>
+                                    <span class="chip-count">{topic.count}</span>
+                                </label>
+                            ))}
+                        </fieldset>
+                    )}
+                </div>
+
+                <div class="explore-status">
+                    <p id="explore-count" aria-live="polite">
+                        {entriesLabel(items.length)}
+                    </p>
+                    <button type="reset" id="explore-reset" hidden>
+                        Clear search and filters
+                    </button>
+                </div>
+            </form>
+
+            <EntryList items={items} filterable showTags />
+
+            <p class="explore-empty" id="explore-empty" hidden>
+                Nothing matches that. Try fewer words, or{" "}
+                <button type="button" id="explore-empty-reset">clear the search and filters</button>.
+            </p>
+        </section>
+        </div>
+    </main>
+</Layout>
+
+<script>
+    const form = document.querySelector<HTMLFormElement>("#explore-tools");
+    const query = document.querySelector<HTMLInputElement>("#explore-query");
+    const count = document.querySelector<HTMLElement>("#explore-count");
+    const reset = document.querySelector<HTMLButtonElement>("#explore-reset");
+    const empty = document.querySelector<HTMLElement>("#explore-empty");
+    const emptyReset = document.querySelector<HTMLButtonElement>("#explore-empty-reset");
+    const entries = Array.from(
+        document.querySelectorAll<HTMLElement>(".entry[data-type]"),
+    );
+
+    const value = (name: string) =>
+        form?.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value ?? "";
+
+    const select = (name: string, wanted: string) => {
+        const input = form?.querySelector<HTMLInputElement>(
+            `input[name="${name}"][value="${CSS.escape(wanted)}"]`,
+        );
+        if (input) input.checked = true;
+    };
+
+    function apply() {
+        const words = (query?.value ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+        const type = value("type");
+        const topic = value("topic");
+        let visible = 0;
+
+        for (const entry of entries) {
+            const show =
+                (!type || entry.dataset.type === type) &&
+                (!topic || (entry.dataset.topics ?? "").split(" ").includes(topic)) &&
+                words.every((word) => (entry.dataset.search ?? "").includes(word));
+            // Rows coming back into the list fade in rather than pop.
+            if (show && entry.hidden) {
+                entry.classList.remove("entry-enter");
+                void entry.offsetWidth; // restart the animation
+                entry.classList.add("entry-enter");
+            }
+            entry.hidden = !show;
+            if (show) visible++;
+        }
+
+        if (count) count.textContent = `${visible} ${visible === 1 ? "entry" : "entries"}`;
+        if (empty) empty.hidden = visible > 0;
+        if (reset) reset.hidden = !(words.length || type || topic);
+
+        // Keep the state in the URL, so a filtered view can be shared or reloaded.
+        const params = new URLSearchParams();
+        if (query?.value.trim()) params.set("q", query.value.trim());
+        if (type) params.set("type", type);
+        if (topic) params.set("topic", topic);
+        const search = params.toString();
+        history.replaceState(null, "", search ? `?${search}` : location.pathname);
+    }
+
+    // Restore a shared or reloaded view.
+    const initial = new URLSearchParams(location.search);
+    if (query && initial.get("q")) query.value = initial.get("q") ?? "";
+    if (initial.get("type")) select("type", initial.get("type") ?? "");
+    if (initial.get("topic")) select("topic", initial.get("topic") ?? "");
+    if (initial.toString()) apply();
+
+    form?.addEventListener("input", apply);
+    form?.addEventListener("submit", (event) => event.preventDefault());
+    form?.addEventListener("reset", () => requestAnimationFrame(apply));
+    emptyReset?.addEventListener("click", () => {
+        form?.reset();
+        query?.focus();
+    });
+</script>

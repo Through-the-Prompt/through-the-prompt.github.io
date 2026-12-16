@@ -1,0 +1,116 @@
+---
+/**
+ * An AI prompt, ready to copy. Set on the page surface rather than the dark
+ * panel, because it's language, not code. Placeholders written as
+ * {{like this}} are marked in ember so readers see what to fill in; they are
+ * copied as written.
+ *
+ * In MDX, wrap a fenced block (keeps indentation and blank lines exactly):
+ *
+ *   <Prompt title="Code review" model="Claude Sonnet 5.5">
+ *   ```text
+ *   Review this diff for {{language}} ...
+ *   ```
+ *   </Prompt>
+ *
+ * Short prompts can use the `prompt` prop instead:
+ *   <Prompt prompt="Summarise this article in three bullet points." />
+ */
+import CopyButton from "./CopyButton.astro";
+import { readFenced } from "../../lib/fenced";
+
+interface Props {
+    /** The prompt as a string. Leave out when wrapping a fenced block. */
+    prompt?: string;
+    /** What the prompt is for. Defaults to "Prompt". */
+    title?: string;
+    /** Model it was written and tested with, if it matters. */
+    model?: string;
+}
+
+const { title = "Prompt", model } = Astro.props;
+const fenced = Astro.props.prompt === undefined && Astro.slots.has("default")
+    ? readFenced(await Astro.slots.render("default"))
+    : undefined;
+const prompt = (fenced?.text ?? Astro.props.prompt ?? "").replace(/^\n+|\s+$/g, "");
+
+// Split into plain text and {{placeholders}}.
+const parts = prompt.split(/(\{\{[^}]+\}\})/g).map((part) => ({
+    text: part,
+    placeholder: /^\{\{[^}]+\}\}$/.test(part),
+}));
+---
+
+<figure class="prompt" data-copy-root>
+    <figcaption class="prompt-head">
+        <span class="prompt-title">
+            <span class="prompt-mark" aria-hidden="true"></span>
+            {title}
+        </span>
+        <CopyButton text={prompt} label={`Copy prompt${title !== "Prompt" ? `: ${title}` : ""}`} tone="light" />
+    </figcaption>
+    <div class="prompt-body">{parts.map((part) =>
+        part.placeholder ? <mark class="prompt-slot">{part.text}</mark> : part.text
+    )}</div>
+    {model && <p class="prompt-model">Tested with {model}</p>}
+</figure>
+
+<style>
+    .prompt {
+        margin: 32px 0;
+        border: 1px solid var(--border);
+        border-left: 2px solid var(--color-brand-orange);
+        background: var(--surface);
+    }
+
+    .prompt-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        padding: 10px 16px 10px 20px;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .prompt-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--muted);
+        font: 500 var(--type-label) var(--font-mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    /* The doorway from the logo, in miniature. */
+    .prompt-mark {
+        width: 9px;
+        height: 11px;
+        border: 2px solid var(--color-brand-orange);
+        border-bottom: 0;
+        border-radius: 5px 5px 0 0;
+    }
+
+    .prompt-body {
+        padding: 20px 20px 22px;
+        color: var(--foreground);
+        font: var(--type-body-sm) / 1.7 var(--font-mono);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .prompt-slot {
+        padding: 0 2px;
+        background: color-mix(in srgb, var(--color-brand-orange) 14%, transparent);
+        color: var(--accent-text);
+    }
+
+    .prompt-model {
+        margin: 0;
+        padding: 10px 20px;
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+        font: 500 var(--type-label) var(--font-mono);
+        letter-spacing: 0.06em;
+    }
+</style>

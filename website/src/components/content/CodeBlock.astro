@@ -1,0 +1,119 @@
+---
+/**
+ * A highlighted code example with a filename or language label and a copy
+ * button. Colours come from the brand code theme (lib/code-theme.ts).
+ *
+ * In MDX, wrap an ordinary fenced block (this keeps indentation exactly;
+ * MDX strips leading spaces from multi-line JSX attributes):
+ *
+ *   <CodeBlock title="agent.ts">
+ *   ```ts
+ *   const agent = createAgent({ tools });
+ *   ```
+ *   </CodeBlock>
+ *
+ * For one-liners the `code` prop also works:
+ *   <CodeBlock lang="json" code={`{ "name": "nex" }`} />
+ */
+import { Code } from "astro:components";
+import type { CodeLanguage } from "astro";
+import CopyButton from "./CopyButton.astro";
+import { codeTheme } from "../../lib/code-theme";
+import { readFenced } from "../../lib/fenced";
+
+interface Props {
+    /** Code as a string. Leave out when wrapping a fenced block. */
+    code?: string;
+    /** Language for `code`. A fenced block brings its own. */
+    lang?: CodeLanguage;
+    /** Usually the file name. Defaults to the language. */
+    title?: string;
+    /** Show line numbers. On by default for examples over five lines. */
+    lineNumbers?: boolean;
+}
+
+let code = "";
+let lang: string = Astro.props.lang ?? "plaintext";
+let fencedHtml: string | undefined;
+
+if (Astro.props.code !== undefined) {
+    code = Astro.props.code.replace(/^\n+|\s+$/g, "");
+} else if (Astro.slots.has("default")) {
+    const fenced = readFenced(await Astro.slots.render("default"));
+    if (fenced) {
+        fencedHtml = fenced.pre;
+        lang = fenced.lang ?? lang;
+        code = fenced.text;
+    }
+}
+
+const lineCount = code.split("\n").length;
+const lineNumbers = Astro.props.lineNumbers ?? lineCount > 5;
+const label = Astro.props.title ?? (lang === "plaintext" ? "Code" : lang);
+---
+
+<figure class:list={["codeblock", { "codeblock--numbered": lineNumbers }]} data-copy-root>
+    <figcaption class="codeblock-head">
+        <span class="codeblock-title">{label}</span>
+        <CopyButton text={code} label={`Copy code${Astro.props.title ? `: ${Astro.props.title}` : ""}`} />
+    </figcaption>
+    <div class="codeblock-body">
+        {fencedHtml ? (
+            <Fragment set:html={fencedHtml} />
+        ) : (
+            <Code code={code} lang={lang as CodeLanguage} theme={codeTheme} />
+        )}
+    </div>
+</figure>
+
+<style>
+    .codeblock {
+        margin: 32px 0;
+        background: var(--panel);
+        color: var(--panel-foreground);
+        border: 1px solid color-mix(in srgb, var(--panel-foreground) 10%, transparent);
+    }
+
+    .codeblock-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        padding: 10px 16px;
+        border-bottom: 1px solid color-mix(in srgb, var(--panel-foreground) 10%, transparent);
+    }
+
+    .codeblock-title {
+        color: var(--panel-muted);
+        font: 500 var(--type-label) var(--font-mono);
+        letter-spacing: 0.08em;
+    }
+
+    .codeblock-body :global(pre) {
+        overflow-x: auto;
+        margin: 0;
+        padding: 20px 16px;
+        background: transparent !important;
+        font: var(--type-small) / 1.75 var(--font-mono);
+    }
+
+    .codeblock-body :global(code) {
+        font: inherit;
+    }
+
+    /* Line numbers, drawn with a counter so they are never copied or selected. */
+    .codeblock--numbered .codeblock-body :global(code) {
+        counter-reset: line;
+    }
+
+    .codeblock--numbered .codeblock-body :global(.line)::before {
+        counter-increment: line;
+        content: counter(line);
+        display: inline-block;
+        width: 2.5ch;
+        margin-right: 2ch;
+        color: #6b6b6b;
+        text-align: right;
+        user-select: none;
+    }
+</style>

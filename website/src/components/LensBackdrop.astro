@@ -1,0 +1,155 @@
+---
+/**
+ * "Structure & clarity" from the brand board, turned into search: an even
+ * field of points in counterlight blue, and an ember lens that magnifies the
+ * patch under it. Fades to black behind the copy. Decorative, aria-hidden.
+ */
+
+const lens = { x: 1210, y: 285, r: 150 };
+const step = 28;
+const zoom = 1.45;
+const f = (n: number) => n.toFixed(1);
+
+const field: { x: number; y: number; o: number }[] = [];
+const magnified: { x: number; y: number; r: number; o: number }[] = [];
+
+for (let x = 420; x <= 1460; x += step) {
+    for (let y = 6; y <= 560; y += step) {
+        const d = Math.hypot(x - lens.x, y - lens.y);
+        if (d > lens.r + 6) {
+            // Points thin out with distance from the lens.
+            field.push({ x, y, o: Math.max(0.08, 0.5 - d / 1400) });
+        }
+        const mx = lens.x + (x - lens.x) * zoom;
+        const my = lens.y + (y - lens.y) * zoom;
+        const md = Math.hypot(mx - lens.x, my - lens.y);
+        if (md < lens.r - 10) {
+            magnified.push({ x: mx, y: my, r: 2.4, o: 0.95 - (md / lens.r) * 0.5 });
+        }
+    }
+}
+
+// Crosshair ticks on the ring, from the notebook's vocabulary of crosses.
+const ticks = [0, 90, 180, 270].map((deg) => {
+    const a = (deg * Math.PI) / 180;
+    return {
+        x1: lens.x + Math.cos(a) * (lens.r + 10),
+        y1: lens.y + Math.sin(a) * (lens.r + 10),
+        x2: lens.x + Math.cos(a) * (lens.r + 26),
+        y2: lens.y + Math.sin(a) * (lens.r + 26),
+    };
+});
+---
+
+<div class="lens-backdrop" aria-hidden="true">
+    <svg viewBox="0 0 1440 560" preserveAspectRatio="xMaxYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+            <radialGradient id="lnb-sky" cx="0.84" cy="0.5" r="0.5">
+                <stop offset="0" stop-color="#16244a" stop-opacity="0.55" />
+                <stop offset="1" stop-color="#050505" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="lnb-glass">
+                <stop offset="0" stop-color="#ff7a00" stop-opacity="0.22" />
+                <stop offset="0.8" stop-color="#ff7a00" stop-opacity="0.08" />
+                <stop offset="1" stop-color="#ff7a00" stop-opacity="0.18" />
+            </radialGradient>
+            <radialGradient id="lnb-halo">
+                <stop offset="0.55" stop-color="#ff7a00" stop-opacity="0.3" />
+                <stop offset="1" stop-color="#ff7a00" stop-opacity="0" />
+            </radialGradient>
+            <filter id="lnb-glow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="8" />
+            </filter>
+            <clipPath id="lnb-clip">
+                <circle cx={lens.x} cy={lens.y} r={lens.r} />
+            </clipPath>
+        </defs>
+
+        <rect width="1440" height="560" fill="url(#lnb-sky)" />
+        <circle cx={lens.x} cy={lens.y} r={lens.r * 1.8} fill="url(#lnb-halo)" class="amb-breathe" />
+
+        <g fill="#7fb0ff">
+            {field.map((p) => <circle cx={p.x} cy={p.y} r="1.3" opacity={p.o.toFixed(2)} />)}
+        </g>
+
+        {/* Inside the lens: the same grid, magnified and warm */}
+        <circle cx={lens.x} cy={lens.y} r={lens.r} fill="#0a0806" />
+        <circle cx={lens.x} cy={lens.y} r={lens.r} fill="url(#lnb-glass)" />
+        <g clip-path="url(#lnb-clip)" fill="#ffb070">
+            {magnified.map((p) => (
+                <circle cx={f(p.x)} cy={f(p.y)} r={p.r} opacity={p.o.toFixed(2)} />
+            ))}
+        </g>
+
+        <circle cx={lens.x} cy={lens.y} r={lens.r} fill="none" stroke="#ff7a00" stroke-width="8" opacity="0.45" filter="url(#lnb-glow)" />
+        <circle cx={lens.x} cy={lens.y} r={lens.r} fill="none" stroke="#ff9a40" stroke-width="1.5" />
+        <circle cx={lens.x} cy={lens.y} r={lens.r + 18} fill="none" stroke="#3b82f6" stroke-opacity="0.35" stroke-dasharray="2 7" class="lnb-ring" />
+
+        <g stroke="#ff9a40" stroke-width="1.5">
+            {ticks.map((t) => <line x1={f(t.x1)} y1={f(t.y1)} x2={f(t.x2)} y2={f(t.y2)} />)}
+        </g>
+    </svg>
+</div>
+
+<style>
+    .lens-backdrop {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+
+
+    /* Ambient motion, very slow; off for reduced motion. */
+    @media (prefers-reduced-motion: no-preference) {
+        .amb-breathe { animation: amb-breathe 6s var(--ease-in-out) infinite alternate; }
+        .lnb-ring {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: amb-spin 90s linear infinite;
+        }
+    }
+
+    @keyframes amb-breathe {
+        from { opacity: 0.6; }
+        to { opacity: 1; }
+    }
+
+    @keyframes amb-float {
+        from { transform: translateY(0); }
+        to { transform: translateY(-7px); }
+    }
+
+    @keyframes amb-spin {
+        to { transform: rotate(360deg); }
+    }
+
+    @keyframes amb-march {
+        to { stroke-dashoffset: -28; }
+    }
+
+    .lens-backdrop::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background:
+            linear-gradient(to top, #050505 0%, transparent 25%),
+            linear-gradient(to right, #050505 0%, #050505 34%, rgb(5 5 5 / 0.6) 55%, transparent 72%);
+    }
+
+    /* Once the title runs under the art, dim the art to a texture. */
+    @media (max-width: 1180px) {
+        .lens-backdrop::after {
+            background:
+                linear-gradient(to top, #050505 0%, transparent 30%),
+                linear-gradient(to right, #050505 0%, rgb(5 5 5 / 0.85) 40%, rgb(5 5 5 / 0.35) 100%);
+        }
+    }
+</style>

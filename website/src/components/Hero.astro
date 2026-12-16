@@ -1,0 +1,373 @@
+---
+import { Picture } from "astro:assets";
+import Reveal from "./motion/Reveal.astro";
+import HeroBackdrop from "./HeroBackdrop.astro";
+import { actionLabels, formatDate, type ContentItem } from "../lib/content";
+import nex from "../assets/nex-mascot.png";
+
+interface Props {
+    /** The newest piece on the site: NEX holds on to it. */
+    latest?: ContentItem;
+}
+
+const { latest } = Astro.props;
+const base = import.meta.env.BASE_URL;
+---
+
+<section class="hero">
+    <HeroBackdrop />
+    <div class="hero-inner">
+        <div class="hero-copy">
+            <h1>
+                <Reveal as="span">Through</Reveal><br />
+                <Reveal as="span" delay={100}>the</Reveal>{" "}
+                <Reveal as="span" delay={200}>Prompt<span class="hero-stop">.</span></Reveal>
+            </h1>
+
+            <p class="hero-lead">
+                Notes on AI systems, software architecture, and the trade-offs
+                that show up in production.
+            </p>
+
+            <div class="hero-actions">
+                <a class="hero-button" href={`${base}explore/`}>
+                    All articles and videos <span aria-hidden="true">→</span>
+                </a>
+                <a class="hero-link" href="#newsletter">Follow new posts</a>
+            </div>
+        </div>
+
+        {/* NEX peeks around the panel's left edge. The PNG cuts the body at
+            88.6% of its width, so the panel starts exactly there and the
+            waving hand overlaps it. */}
+        <div class={`hero-stage${latest ? "" : " hero-stage--solo"}`}>
+            <Picture
+                src={nex}
+                formats={["avif", "webp"]}
+                widths={[180, 280, 360, 560, 720]}
+                sizes="(min-width: 1100px) 300px, (min-width: 760px) 260px, 150px"
+                alt="NEX, the site's robot mascot, peeking around the edge and waving"
+                loading="eager"
+                fetchpriority="high"
+                class="hero-nex"
+            />
+
+            {latest && (
+                <a class="hero-latest" href={latest.href} aria-labelledby="hero-latest-title">
+                    <span class="hero-latest-label">
+                        <span>Newest</span>
+                        <time datetime={latest.date.toISOString()}>
+                            {formatDate(latest.date, "short")}
+                        </time>
+                    </span>
+                    <span class="hero-latest-meta">
+                        {latest.type} · {latest.meta}
+                    </span>
+                    <span class="hero-latest-title" id="hero-latest-title">
+                        {latest.title}
+                    </span>
+                    <span class="hero-latest-description">{latest.description}</span>
+                    <span class="hero-latest-action" aria-hidden="true">
+                        {actionLabels[latest.type]} →
+                    </span>
+                </a>
+            )}
+        </div>
+    </div>
+</section>
+
+<style>
+    /* A dark band in both themes: the brand board's night sky. The local
+       aliases flip the copy, button and links to their on-dark values. */
+    .hero {
+        --background: var(--ttp-color-neutral-950);
+        --foreground: var(--ttp-color-neutral-50);
+        --muted: var(--ttp-color-neutral-400);
+        --accent-text: var(--color-brand-orange);
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        background: #050505;
+        color: var(--foreground);
+        border-bottom: 1px solid var(--color-brand-orange);
+    }
+
+    .hero-inner {
+        display: grid;
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+        gap: 40px;
+        width: min(1440px, 100%);
+        min-height: min(calc(100svh - 84px), 760px);
+        margin-inline: auto;
+        padding: 0 7%;
+        position: relative;
+        z-index: 1;
+    }
+
+    /* ---- Copy ---- */
+
+    .hero-copy {
+        align-self: center;
+        padding: 72px 0;
+    }
+
+    h1 {
+        margin: 0;
+        font-size: var(--type-display);
+        font-weight: 800;
+        line-height: 0.95;
+        letter-spacing: -0.05em;
+        white-space: nowrap;
+        color: var(--foreground);
+    }
+
+    .hero-stop {
+        color: var(--accent-text);
+    }
+
+    .hero-lead {
+        max-width: 30em;
+        margin: 32px 0 0;
+        color: var(--muted);
+        font-size: var(--type-lead);
+        line-height: 1.55;
+    }
+
+    .hero-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 16px 32px;
+        margin-top: 40px;
+    }
+
+    /* Ink, not orange: the header already carries the one orange button. */
+    .hero-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 36px;
+        padding: 15px 20px;
+        background: var(--foreground);
+        color: var(--background);
+        font-size: var(--type-ui);
+        font-weight: 700;
+        transition: background 180ms ease, color 180ms ease;
+    }
+
+    .hero-button span {
+        transform: translateX(-8px);
+        transition: transform 180ms ease;
+    }
+
+    .hero-button:hover {
+        background: var(--color-brand-orange);
+        color: var(--primary-foreground);
+    }
+
+    .hero-button:hover span {
+        transform: none;
+    }
+
+    .hero-link {
+        padding-block: 12px;
+        font-size: var(--type-small);
+        font-weight: 600;
+        text-decoration: underline;
+        text-decoration-color: var(--color-brand-orange);
+        text-decoration-thickness: 1px;
+        text-underline-offset: 8px;
+        transition: color 180ms ease;
+    }
+
+    .hero-link:hover {
+        color: var(--accent-text);
+    }
+
+    /* ---- Stage: NEX + the newest piece ---- */
+
+    .hero-stage {
+        --nex-w: 300px;
+        align-self: end;
+        display: grid;
+        grid-template-columns: calc(var(--nex-w) * 0.886) minmax(0, 1fr);
+        align-items: end;
+        padding-top: 48px;
+    }
+
+    .hero-stage--solo {
+        grid-template-columns: var(--nex-w);
+        justify-content: end;
+    }
+
+    .hero-stage :global(.hero-nex) {
+        position: relative;
+        z-index: 2;
+        grid-column: 1;
+        grid-row: 1;
+        display: block;
+        width: var(--nex-w);
+        max-width: none;
+        height: auto;
+    }
+
+    .hero-latest {
+        --accent-text: var(--color-brand-orange);
+        position: relative;
+        z-index: 1;
+        grid-column: 2;
+        grid-row: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-height: calc(var(--nex-w) * 1.12);
+        /* Clears NEX's hand, which overlaps the panel's left edge. */
+        padding: 28px 28px 32px calc(var(--nex-w) * 0.15);
+        background: rgb(12 13 17 / 0.78);
+        backdrop-filter: blur(8px);
+        color: var(--panel-foreground);
+        box-shadow: inset 0 0 0 1px rgb(245 245 245 / 0.12);
+    }
+
+    .hero-latest-label {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid color-mix(in srgb, var(--panel-foreground) 14%, transparent);
+        color: var(--panel-muted);
+        font: 500 var(--type-label) var(--font-mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    .hero-latest-label span {
+        color: var(--accent-text);
+    }
+
+    .hero-latest-meta {
+        margin-top: auto;
+        color: var(--panel-muted);
+        font: 500 var(--type-label) var(--font-mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    .hero-latest-title {
+        font-family: var(--font-display);
+        font-size: var(--type-title);
+        font-weight: 700;
+        line-height: 1.1;
+        letter-spacing: -0.03em;
+        text-wrap: balance;
+    }
+
+    .hero-latest-description {
+        color: var(--panel-muted);
+        font-size: var(--type-body-sm);
+        line-height: 1.55;
+    }
+
+    .hero-latest-action {
+        margin-top: 8px;
+        font-size: var(--type-ui);
+        font-weight: 700;
+        transition: color 180ms ease;
+    }
+
+    .hero-latest:hover .hero-latest-title,
+    .hero-latest:hover .hero-latest-action {
+        color: var(--accent-text);
+    }
+
+    .hero-latest:focus-visible {
+        outline-offset: -4px;
+    }
+
+    /* ---- Arrival: after the headline words (Reveal), the intro and
+       buttons, then NEX steps up and the newest piece slides in. ---- */
+
+    @media (prefers-reduced-motion: no-preference) {
+        :global(.js) .hero-lead {
+            animation: rise-in 800ms var(--ease-out) 320ms both;
+        }
+
+        :global(.js) .hero-actions {
+            animation: rise-in 800ms var(--ease-out) 440ms both;
+        }
+
+        :global(.js) .hero-latest {
+            animation: hero-panel-in 900ms var(--ease-out) 600ms both;
+        }
+
+        /* NEX's wave settles into a slow idle sway. */
+        :global(.js) .hero-stage :global(.hero-nex) {
+            transform-origin: 70% 100%;
+            animation:
+                rise-in 1100ms var(--ease-out) 250ms both,
+                nex-idle 6s var(--ease-in-out) 1400ms infinite alternate;
+        }
+    }
+
+    @keyframes hero-panel-in {
+        from {
+            opacity: 0;
+            transform: translateX(24px);
+        }
+    }
+
+    @keyframes nex-idle {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(-1.2deg) translateY(-3px); }
+    }
+
+    /* ---- Smaller screens ---- */
+
+    @media (max-width: 1100px) {
+        .hero-inner {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 0;
+            min-height: 0;
+        }
+
+        .hero-copy {
+            padding: 64px 0 24px;
+        }
+
+        .hero-stage {
+            --nex-w: 260px;
+        }
+    }
+
+    @media (max-width: 760px) {
+        .hero-inner {
+            padding-inline: 6%;
+        }
+
+        .hero-copy {
+            padding-top: 48px;
+        }
+
+        .hero-stage {
+            --nex-w: 150px;
+            padding-top: 24px;
+        }
+
+        .hero-latest {
+            gap: 10px;
+            min-height: calc(var(--nex-w) * 1.5);
+            padding: 18px 16px 20px calc(var(--nex-w) * 0.16);
+        }
+
+        .hero-latest-label time {
+            display: none;
+        }
+
+        .hero-latest-title {
+            font-size: var(--type-lead);
+        }
+
+        .hero-latest-description {
+            display: none;
+        }
+    }
+</style>

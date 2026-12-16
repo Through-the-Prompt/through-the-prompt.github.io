@@ -1,0 +1,110 @@
+---
+import { Picture } from "astro:assets";
+import Layout from "../../layouts/Layout.astro";
+import EntryList from "../../components/EntryList.astro";
+import LabBackdrop from "../../components/LabBackdrop.astro";
+import nex from "../../assets/nex-lab.png";
+import { getAllContent } from "../../lib/content";
+import "../../styles/topic.css";
+
+const all = await getAllContent();
+const experiments = all.filter((item) => item.type === "Experiment");
+const projects = all.filter((item) => item.type === "Project");
+---
+
+<Layout
+    title="Living Lab — Through the Prompt"
+    description="Experiments and projects on AI and software engineering, with notes on what worked and what didn't."
+>
+    <main id="main" tabindex="-1">
+        <header class="topic-band lab-band">
+            <LabBackdrop />
+            <div class="topic-band-inner lab-band-inner">
+                <div class="lab-band-copy">
+                    <h1>Living Lab<span class="accent">.</span></h1>
+                    <p class="topic-intro">
+                        Things we build to test the ideas in the articles. An
+                        experiment tries to answer one question; a project is
+                        something meant to be used. Each one has notes on what
+                        worked and what didn't.
+                    </p>
+                </div>
+                <Picture
+                    src={nex}
+                    formats={["avif", "webp"]}
+                    widths={[200, 300, 400, 600, 800]}
+                    sizes="(min-width: 1100px) 400px, (min-width: 900px) 320px, 220px"
+                    alt="NEX, the site's robot mascot, studying a glowing wireframe cube with a screwdriver in hand"
+                    loading="eager"
+                    fetchpriority="high"
+                    class="lab-nex"
+                />
+            </div>
+        </header>
+
+        <div class="topic-page">
+            <section class="topic-latest" id="experiments" aria-labelledby="lab-experiments">
+                <div class="topic-latest-heading">
+                    <h2 id="lab-experiments">
+                        Experiments · {experiments.length}
+                    </h2>
+                </div>
+                <EntryList items={experiments} showTags empty="No experiments yet." />
+            </section>
+
+            <section class="topic-latest" id="projects" aria-labelledby="lab-projects">
+                <div class="topic-latest-heading">
+                    <h2 id="lab-projects">Projects · {projects.length}</h2>
+                </div>
+                <EntryList items={projects} showTags empty="No projects yet." />
+            </section>
+        </div>
+    </main>
+</Layout>
+
+<style>
+    /* NEX stands on the band's bottom edge, beside the copy. */
+    .lab-band-inner {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: end;
+        gap: 48px;
+        padding-bottom: 0;
+    }
+
+    .lab-band-copy {
+        align-self: center;
+        padding-bottom: 72px;
+    }
+
+    .lab-band :global(.lab-nex) {
+        display: block;
+        width: 400px;
+        height: auto;
+        /* The PNG has transparent margin on the left and top; pull NEX in. */
+        margin: -40px -30px 0 0;
+    }
+
+    @media (max-width: 1100px) {
+        .lab-band :global(.lab-nex) {
+            width: 320px;
+        }
+    }
+
+    @media (max-width: 900px) {
+        .lab-band-inner {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 0;
+        }
+
+        .lab-band-copy {
+            padding-bottom: 8px;
+        }
+
+        .lab-band :global(.lab-nex) {
+            justify-self: end;
+            width: 220px;
+            margin: 0 -12px 0 0;
+        }
+    }
+</style>

@@ -1,0 +1,246 @@
+---
+import { mdxComponents } from "../../components/content";
+import { getCollection, render } from "astro:content";
+import {
+    actionLabels,
+    getRelated,
+} from "../../lib/content";
+import Layout from "../../layouts/Layout.astro";
+import { coverImage, coverShareImage, creditLink } from "../../lib/cover";
+import { AUTHOR, absolute, blogPosting, breadcrumbs, pageTitle } from "../../lib/seo";
+import "../../styles/article.css";
+
+const base = import.meta.env.BASE_URL;
+
+export async function getStaticPaths() {
+    const articles = await getCollection("articles", ({ data }) => !data.draft);
+
+    return articles.map((article) => ({
+        params: { slug: article.id },
+        props: { article },
+    }));
+}
+
+const { article } = Astro.props;
+const { Content, headings } = await render(article);
+
+const { data } = article;
+
+const formattedDate = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+}).format(data.pubDate);
+
+const topicLabels: Record<string, string> = {
+    "artificial-intelligence": "Artificial Intelligence",
+    engineering: "Engineering",
+    perspectives: "Perspectives",
+};
+
+const formatLabels: Record<string, string> = {
+    "deep-dive": "Deep Dive",
+    tutorial: "Tutorial",
+    explainer: "Explainer",
+    "build-log": "Build Log",
+    opinion: "Opinion",
+};
+
+const relatedItems = await getRelated(data.related);
+
+const articleUrl = `${base}articles/${article.id}/`;
+
+// Search and link-preview metadata.
+const section = data.topics[0] ? topicLabels[data.topics[0]] : undefined;
+const cover = data.cover ? coverImage(data.cover) : undefined;
+const shareImage = data.cover ? coverShareImage(data.cover) : "og-default.png";
+const jsonLd = [
+    blogPosting(Astro.site, {
+        title: data.title,
+        description: data.description,
+        url: absolute(articleUrl, Astro.site),
+        image: /^https?:/.test(shareImage)
+            ? shareImage
+            : absolute(`${base}${shareImage.replace(/^\//, "")}`, Astro.site),
+        published: data.pubDate,
+        modified: data.updatedDate,
+        section,
+        tags: data.tags,
+        wordCount: article.body?.split(/\s+/).filter(Boolean).length,
+    }),
+    breadcrumbs(Astro.site, [
+        { name: "Home", path: base },
+        ...(data.topics[0] && section
+            ? [{ name: section, path: `${base}${data.topics[0]}/` }]
+            : []),
+        { name: data.title, path: articleUrl },
+    ]),
+];
+---
+
+<Layout
+    title={pageTitle(data.title)}
+    description={data.description}
+    type="article"
+    image={shareImage}
+    imageAlt={data.cover?.alt}
+    published={data.pubDate}
+    modified={data.updatedDate}
+    section={section}
+    tags={data.tags}
+    jsonLd={jsonLd}
+    author={AUTHOR.name}
+>
+    <main id="main" tabindex="-1" class="article-page">
+        <div class="article-topline">
+            <a href={`${base}explore/`} class="article-back">
+                <span>←</span> Back to Explore
+            </a>
+        </div>
+
+        <div class:list={["article-hero", { "has-cover": cover }]}>
+        {cover && data.cover && (
+            <img
+                class="article-cover"
+                src={cover.src}
+                srcset={cover.srcset}
+                sizes="(min-width: 1440px) 1238px, 88vw"
+                width={cover.width}
+                height={cover.height}
+                alt={data.cover.alt}
+                loading="eager"
+                fetchpriority="high"
+                decoding="async"
+            />
+        )}
+        <header class="article-header">
+            <div class="article-categories">
+                {data.topics.map((topic) => (
+                    <span class="article-category">
+                        {topicLabels[topic] ?? topic}
+                    </span>
+                ))}
+            </div>
+
+            <h1>{data.title}</h1>
+
+        </header>
+        </div>
+
+        {data.cover?.credit && (
+            <p class="article-cover-credit">
+                Photo by{" "}
+                <a href={creditLink(data.cover.credit.url)}>{data.cover.credit.name}</a>
+                {/unsplash\.com/.test(data.cover.credit.url) && (
+                    <>
+                        {" "}on{" "}
+                        <a href={creditLink("https://unsplash.com/")}>Unsplash</a>
+                    </>
+                )}
+            </p>
+        )}
+
+        <div class="article-intro">
+            <p class="article-description">{data.description}</p>
+
+            <div class="article-meta">
+                <a class="meta-author" href={`${base}about/`} rel="author">By {AUTHOR.name}</a>
+                <span class="meta-separator">/</span>
+                <span>{formatLabels[data.format] ?? data.format}</span>
+                <span class="meta-separator">/</span>
+                <time datetime={data.pubDate.toISOString()}>
+                    {formattedDate}
+                </time>
+
+                {data.updatedDate && (
+                    <>
+                        <span class="meta-separator">/</span>
+                        <span>
+                            Updated{" "}
+                            {new Intl.DateTimeFormat("en-GB", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                            }).format(data.updatedDate)}
+                        </span>
+                    </>
+                )}
+            </div>
+        </div>
+
+
+        <div class="article-layout">
+            <aside class="article-sidebar">
+                <div class="toc">
+                    <span class="toc-heading">IN THIS ARTICLE</span>
+
+                    {headings.length > 0 ? (
+                        <nav aria-label="Table of contents">
+                            {headings
+                                .filter((heading) => heading.depth <= 3)
+                                .map((heading) => (
+                                    <a
+                                        href={`#${heading.slug}`}
+                                        class:list={[
+                                            "toc-link",
+                                            {
+                                                "toc-subheading":
+                                                    heading.depth === 3,
+                                            },
+                                        ]}
+                                    >
+                                        {heading.text}
+                                    </a>
+                                ))}
+                        </nav>
+                    ) : (
+                        <p class="toc-empty">No sections yet.</p>
+                    )}
+                </div>
+            </aside>
+
+            <article class="article-content">
+                <div class="article-body">
+                    <Content components={mdxComponents} />
+                </div>
+
+                {data.tags.length > 0 && (
+                    <div class="article-tags">
+                        <span class="tags-label">TAGS</span>
+                        {data.tags.map((tag) => (
+                            <span class="article-tag">{tag}</span>
+                        ))}
+                    </div>
+                )}
+            </article>
+        </div>
+
+        {relatedItems.length > 0 && (
+            <section class="related-content">
+                <div class="related-heading">
+                    <h2>
+                        Related
+                    </h2>
+                </div>
+
+                <div class="related-grid">
+                    {relatedItems.map((item) => (
+                        <a href={item.href} class="related-card">
+                            <span class="related-type">{item.type}</span>
+                            <h3>{item.title}</h3>
+                            <p>{item.description}</p>
+                            <span class="related-arrow">{actionLabels[item.type]} <span aria-hidden="true">→</span></span>
+                        </a>
+                    ))}
+                </div>
+            </section>
+        )}
+
+        <footer class="article-footer">
+            <a href={articleUrl} class="article-copy-link">
+                {data.title}
+            </a>
+            <a href={`${base}explore/`}>More from Through the Prompt <span aria-hidden="true">→</span></a>
+        </footer>
+    </main>
+</Layout>

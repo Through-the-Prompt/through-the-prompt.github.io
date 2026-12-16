@@ -1,0 +1,419 @@
+/* --------------------------------
+   Homepage foundation
+-------------------------------- */
+
+.site-shell {
+    width: 100%;
+    overflow: hidden;
+}
+
+.section {
+    width: min(1440px, 100%);
+    margin-inline: auto;
+    padding: 120px 7%;
+}
+
+.topic-arrow,
+.home-lab-log-header,
+.home-lab-log-footer,
+.home-lab-entry-meta,
+.home-lab-tools {
+    font-family: var(--font-mono);
+    font-size: var(--type-label);
+    font-weight: 500;
+    letter-spacing: 0.08em;
+}
+
+/* --------------------------------
+   Section headings
+-------------------------------- */
+
+.section-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 32px;
+    margin-bottom: 48px;
+}
+
+.section-heading h2,
+.newsletter-section h2,
+.home-lab-content h2 {
+    margin: 0;
+    font-size: var(--type-headline-sm);
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
+}
+
+/* --------------------------------
+   Topics
+-------------------------------- */
+
+.topics-section {
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+}
+
+.topic-list {
+    border-top: 1px solid var(--border);
+}
+
+.topic-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 32px;
+    align-items: center;
+    gap: 24px;
+    min-height: 96px;
+    border-bottom: 1px solid var(--border);
+    transition: padding 200ms ease, background 200ms ease;
+}
+
+.topic-row:hover {
+    padding-inline: 16px;
+    background: var(--surface);
+}
+
+.topic-title {
+    font-family: var(--font-display);
+    font-size: var(--type-title-lg);
+    font-weight: 700;
+    letter-spacing: -0.035em;
+}
+
+.topic-description {
+    color: var(--muted);
+    font-size: var(--type-small);
+}
+
+.topic-arrow {
+    justify-self: end;
+    font-size: var(--type-lead);
+    color: var(--muted);
+    transition: color 180ms ease, transform 180ms ease;
+}
+
+.topic-row:hover .topic-arrow {
+    color: var(--accent-text);
+    transform: translateX(4px);
+}
+
+/* --------------------------------
+   Latest
+-------------------------------- */
+
+.latest-section {
+    padding-top: 96px;
+}
+
+/* --------------------------------
+   Living Lab
+-------------------------------- */
+
+.home-lab {
+    /* Dark in both themes: an always-dark band built from primitives. */
+    --lab-ink: var(--ttp-color-neutral-50);
+    --lab-muted: var(--ttp-color-neutral-400);
+    --lab-rule: var(--ttp-color-neutral-800);
+    --lab-panel: var(--ttp-color-neutral-900);
+    --accent-text: var(--color-brand-orange);
+    background: var(--ttp-color-neutral-950);
+    color: var(--lab-ink);
+}
+
+/* On the dark theme the page is already near-black: lift the band one step
+   and frame it with rules so it still reads as its own block. */
+:root[data-theme="dark"] .home-lab {
+    --lab-panel: var(--ttp-color-neutral-950);
+    background: var(--ttp-color-neutral-900);
+    border-block: 1px solid var(--lab-rule);
+}
+
+.home-lab-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8%;
+    align-items: center;
+    width: min(1440px, 100%);
+    margin-inline: auto;
+    padding: 110px 7%;
+}
+
+.home-lab-content h2 {
+    margin-bottom: 24px;
+    color: var(--lab-ink);
+}
+
+.home-lab-content > p {
+    max-width: 430px;
+    margin: 0 0 36px;
+    color: var(--lab-muted);
+    font-size: var(--type-small);
+    line-height: 1.7;
+}
+
+.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 38px;
+    padding: 15px 20px;
+    font-size: var(--type-ui);
+    font-weight: 700;
+    transition: background 180ms ease, color 180ms ease;
+}
+
+/* The arrow travels; the button keeps its width, so nothing beside it moves. */
+.button span {
+    transform: translateX(-10px);
+    transition: transform 180ms ease;
+}
+
+.button:hover span {
+    transform: none;
+}
+
+.button-light {
+    background: var(--ttp-color-neutral-50);
+    color: var(--ttp-color-neutral-950);
+}
+
+.button-light:hover {
+    background: var(--color-brand-orange);
+}
+
+/* The lab log: the real experiments and projects, newest first. */
+.home-lab-log {
+    border: 1px solid var(--lab-rule);
+    background: var(--lab-panel);
+}
+
+.home-lab-log-header,
+.home-lab-log-footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px;
+    color: var(--lab-muted);
+}
+
+.home-lab-log-header {
+    border-bottom: 1px solid var(--lab-rule);
+}
+
+.home-lab-log-footer {
+    border-top: 1px solid var(--lab-rule);
+}
+
+.home-lab-entries {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.home-lab-entry {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 24px;
+    column-gap: 16px;
+    padding: 24px 20px;
+    transition: background 180ms ease;
+}
+
+.home-lab-entry + .home-lab-entry {
+    border-top: 1px solid var(--lab-rule);
+}
+
+.home-lab-entry > * {
+    grid-column: 1;
+}
+
+.home-lab-entry:hover {
+    background: color-mix(in oklab, var(--lab-ink) 4%, transparent);
+}
+
+.home-lab-entry-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--lab-muted);
+}
+
+.home-lab-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.home-lab-status-dot {
+    width: 6px;
+    height: 6px;
+    background: var(--color-brand-orange);
+}
+
+.home-lab-entry h3 {
+    margin: 14px 0 8px;
+    font-size: var(--type-title-lg);
+    line-height: 1.15;
+    letter-spacing: -0.035em;
+}
+
+/* The title link covers the whole entry. */
+.home-lab-entry h3 a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
+.home-lab-entry h3 a:focus-visible {
+    outline: none;
+}
+
+.home-lab-entry:has(a:focus-visible) {
+    outline: 2px solid var(--color-brand-orange);
+    outline-offset: -2px;
+}
+
+.home-lab-entry p {
+    margin: 0;
+    color: var(--lab-muted);
+    font-size: var(--type-small);
+    line-height: 1.7;
+}
+
+.home-lab-entry .home-lab-tools {
+    margin-top: 12px;
+    color: var(--lab-ink);
+}
+
+.home-lab-entry-arrow {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-self: center;
+    color: var(--accent-text);
+    transition: transform 180ms ease;
+}
+
+.home-lab-entry:hover .home-lab-entry-arrow {
+    transform: translateX(4px);
+}
+
+/* --------------------------------
+   Newsletter
+-------------------------------- */
+
+.newsletter-section {
+    display: grid;
+    grid-template-columns: 1.2fr 0.8fr;
+    gap: 10%;
+    align-items: end;
+    border-bottom: 1px solid var(--border);
+}
+
+.newsletter-copy>p {
+    max-width: 390px;
+    margin: 0 0 26px;
+    color: var(--muted);
+    font-size: var(--type-small);
+    line-height: 1.7;
+}
+
+.button-dark {
+    background: var(--foreground);
+    color: var(--background);
+}
+
+.button-dark:hover {
+    background: var(--color-brand-orange);
+    color: var(--primary-foreground);
+}
+
+.newsletter-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 20px 32px;
+}
+
+/* --------------------------------
+   Responsive
+-------------------------------- */
+
+@media (max-width: 760px) {
+    .section {
+        padding: 85px 6%;
+    }
+
+    .section-heading {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 22px;
+        margin-bottom: 36px;
+    }
+
+    .topic-row {
+        grid-template-columns: 1fr 25px;
+        gap: 12px;
+        padding-block: 22px;
+    }
+
+    .topic-title {
+        font-size: var(--type-lead);
+    }
+
+    .topic-description {
+        grid-column: 1;
+        grid-row: 2;
+        font-size: var(--type-ui);
+    }
+
+    .topic-arrow {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+    }
+
+    .home-lab-inner {
+        grid-template-columns: 1fr;
+        gap: 56px;
+        padding: 85px 6%;
+    }
+
+    .home-lab-entry {
+        padding: 20px 16px;
+    }
+
+    .newsletter-section {
+        grid-template-columns: 1fr;
+        gap: 40px;
+    }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+    }
+}
+/* Long titles wrap instead of widening the grid past the screen. */
+.home-lab-inner > *,
+.home-lab-entry > * {
+    min-width: 0;
+}
+
+/* Topic rows both reveal on scroll and shift on hover: keep both
+   transitions, and delay only the reveal, never the hover. */
+@media (prefers-reduced-motion: no-preference) {
+    .js .topic-row.reveal-row {
+        transition:
+            opacity 600ms ease,
+            transform 600ms var(--ease-out),
+            padding 200ms ease,
+            background 200ms ease;
+        transition-delay: calc(var(--stagger, 0) * 70ms), calc(var(--stagger, 0) * 70ms), 0s, 0s;
+    }
+}

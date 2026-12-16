@@ -1,0 +1,272 @@
+---
+import { mdxComponents } from "../../components/content";
+import { getCollection, render } from "astro:content";
+import { actionLabels, getRelated } from "../../lib/content";
+import Layout from "../../layouts/Layout.astro";
+import { AUTHOR, absolute, breadcrumbs, pageTitle, videoObject } from "../../lib/seo";
+import "../../styles/video.css";
+
+const base = import.meta.env.BASE_URL;
+
+export async function getStaticPaths() {
+    const videos = await getCollection("videos", ({ data }) => !data.draft);
+
+    return videos.map((video) => ({
+        params: { slug: video.id },
+        props: { video },
+    }));
+}
+
+const { video } = Astro.props;
+const { Content, headings } = await render(video);
+const { data } = video;
+
+const formattedDate = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+}).format(data.pubDate);
+
+const topicLabels: Record<string, string> = {
+    "artificial-intelligence": "Artificial Intelligence",
+    engineering: "Engineering",
+    perspectives: "Perspectives",
+};
+
+const formatLabels: Record<string, string> = {
+    tutorial: "Tutorial",
+    explainer: "Explainer",
+    "deep-dive": "Deep Dive",
+    conversation: "Conversation",
+    demonstration: "Demonstration",
+};
+
+// YouTube IDs are 11 characters; anything else (e.g. a placeholder) is not embeddable.
+const youtubeId = /^[\w-]{11}$/;
+
+// Convert supported video URLs into embed URLs.
+function getEmbedUrl(url: string): string | null {
+    try {
+        const parsed = new URL(url);
+
+        if (
+            parsed.hostname === "youtube.com" ||
+            parsed.hostname === "www.youtube.com" ||
+            parsed.hostname === "m.youtube.com"
+        ) {
+            const id = parsed.searchParams.get("v");
+
+            return id && youtubeId.test(id)
+                ? `https://www.youtube-nocookie.com/embed/${id}`
+                : null;
+        }
+
+        if (
+            parsed.hostname === "youtu.be" ||
+            parsed.hostname === "www.youtu.be"
+        ) {
+            const id = parsed.pathname.split("/").filter(Boolean)[0];
+
+            return id && youtubeId.test(id)
+                ? `https://www.youtube-nocookie.com/embed/${id}`
+                : null;
+        }
+
+        if (
+            parsed.hostname === "vimeo.com" ||
+            parsed.hostname === "www.vimeo.com"
+        ) {
+            const id = parsed.pathname.split("/").filter(Boolean)[0];
+
+            return id && /^\d+$/.test(id)
+                ? `https://player.vimeo.com/video/${id}`
+                : null;
+        }
+
+        return null;
+    } catch {
+        return null;
+    }
+}
+
+const embedUrl = getEmbedUrl(data.videoUrl);
+// A placeholder URL (e.g. REPLACE_WITH_VIDEO_ID) gets no outbound link.
+const hasRealUrl = !/replace/i.test(data.videoUrl);
+
+const relatedItems = await getRelated(data.related);
+
+// Search metadata. VideoObject is left out until videoUrl is a real YouTube link.
+const videoPath = `${base}videos/${video.id}/`;
+const jsonLd = [
+    videoObject(Astro.site, {
+        title: data.title,
+        description: data.description,
+        url: absolute(videoPath, Astro.site),
+        videoUrl: data.videoUrl,
+        published: data.pubDate,
+        duration: data.duration,
+        thumbnail: data.thumbnail && absolute(`${base}${data.thumbnail.replace(/^\//, "")}`, Astro.site),
+    }),
+    breadcrumbs(Astro.site, [
+        { name: "Home", path: base },
+        { name: "Explore", path: `${base}explore/` },
+        { name: data.title, path: videoPath },
+    ]),
+].filter((item) => item !== undefined);
+---
+
+<Layout
+    title={pageTitle(data.title)}
+    description={data.description}
+    type="video.other"
+    image={data.thumbnail ?? "og-default.png"}
+    published={data.pubDate}
+    modified={data.updatedDate}
+    tags={data.tags}
+    jsonLd={jsonLd}
+    author={AUTHOR.name}
+>
+    <main id="main" tabindex="-1" class="video-page">
+        <div class="video-topline">
+            <a href={`${base}explore/`} class="video-back">
+                <span>←</span> Back to Explore
+            </a>
+        </div>
+
+        <header class="video-header">
+            <div class="video-categories">
+                {data.topics.map((topic) => (
+                    <span class="video-category">
+                        {topicLabels[topic] ?? topic}
+                    </span>
+                ))}
+            </div>
+
+            <h1>{data.title}</h1>
+
+            <p class="video-description">{data.description}</p>
+
+            <div class="video-meta">
+                <a class="meta-author" href={`${base}about/`} rel="author">By {AUTHOR.name}</a>
+                <span class="video-meta-separator">/</span>
+                <span>{formatLabels[data.format] ?? data.format}</span>
+                <span class="video-meta-separator">/</span>
+                <time datetime={data.pubDate.toISOString()}>
+                    {formattedDate}
+                </time>
+
+                {data.duration && (
+                    <>
+                        <span class="video-meta-separator">/</span>
+                        <span>{data.duration}</span>
+                    </>
+                )}
+            </div>
+        </header>
+
+        <section class="video-player-section" aria-label="Video player">
+            {embedUrl ? (
+                <div class="video-player">
+                    <iframe
+                        src={embedUrl}
+                        title={data.title}
+                        loading="lazy"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        referrerpolicy="strict-origin-when-cross-origin"
+                        allowfullscreen
+                    ></iframe>
+                </div>
+            ) : (
+                <div class="video-unavailable">
+                    <span class="video-play-symbol">▶</span>
+                    {hasRealUrl ? (
+                        <>
+                            <p>This video can't be played here.</p>
+                            <a
+                                href={data.videoUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                Watch it on the original site <span aria-hidden="true">↗</span>
+                            </a>
+                        </>
+                    ) : (
+                        <p>This video isn't available yet. Check back soon.</p>
+                    )}
+                </div>
+            )}
+        </section>
+
+        <div class="video-content-layout">
+            <aside class="video-sidebar">
+                <div class="video-toc">
+                    <span class="video-toc-heading">IN THIS VIDEO</span>
+
+                    {headings.length > 0 ? (
+                        <nav aria-label="Video description sections">
+                            {headings
+                                .filter((heading) => heading.depth <= 3)
+                                .map((heading) => (
+                                    <a
+                                        href={`#${heading.slug}`}
+                                        class:list={[
+                                            "video-toc-link",
+                                            {
+                                                "video-toc-subheading":
+                                                    heading.depth === 3,
+                                            },
+                                        ]}
+                                    >
+                                        {heading.text}
+                                    </a>
+                                ))}
+                        </nav>
+                    ) : (
+                        <p class="video-toc-empty">No sections yet.</p>
+                    )}
+                </div>
+            </aside>
+
+            <article class="video-content">
+                <div class="video-body">
+                    <Content components={mdxComponents} />
+                </div>
+
+                {data.tags.length > 0 && (
+                    <div class="video-tags">
+                        <span class="video-tags-label">TAGS</span>
+                        {data.tags.map((tag) => (
+                            <span class="video-tag">{tag}</span>
+                        ))}
+                    </div>
+                )}
+            </article>
+        </div>
+
+        {relatedItems.length > 0 && (
+            <section class="video-related">
+                <div class="video-related-heading">
+                    <h2>
+                        Related
+                    </h2>
+                </div>
+
+                <div class="video-related-grid">
+                    {relatedItems.map((item) => (
+                        <a href={item.href} class="video-related-card">
+                            <span class="video-related-type">{item.type}</span>
+                            <h3>{item.title}</h3>
+                            <p>{item.description}</p>
+                            <span class="video-related-arrow">{actionLabels[item.type]} <span aria-hidden="true">→</span></span>
+                        </a>
+                    ))}
+                </div>
+            </section>
+        )}
+
+        <footer class="video-footer">
+            <span>{data.title}</span>
+            <a href={`${base}explore/`}>More from Through the Prompt <span aria-hidden="true">→</span></a>
+        </footer>
+    </main>
+</Layout>

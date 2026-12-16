@@ -1,0 +1,124 @@
+---
+import Logo from "./Logo.astro";
+import ThemeToggle from "./ThemeToggle.astro";
+import { aboutLink, isCurrent, sectionLinks } from "../../lib/navigation";
+import "../../styles/layout.css";
+
+const base = import.meta.env.BASE_URL;
+const pathname = Astro.url.pathname;
+const current = (link: (typeof sectionLinks)[number]) =>
+    isCurrent(link, pathname) ? "page" : undefined;
+
+// The "Follow along" block (RSS and email) lives on the homepage.
+const followHref = `${base}#newsletter`;
+---
+
+<header class="site-header" id="top">
+    <div class="site-header-bar">
+        <a class="brand" href={base} aria-label="Through the Prompt home">
+            <Logo />
+            <span class="brand-name">
+                THROUGH THE PROMPT<span class="brand-period">.</span>
+            </span>
+        </a>
+
+        <nav class="desktop-nav" aria-label="Main navigation">
+            {sectionLinks.map((link) => (
+                <a href={link.href} aria-current={current(link)}>
+                    {link.label}
+                </a>
+            ))}
+        </nav>
+
+        <div class="header-actions">
+            <ThemeToggle />
+
+            <a
+                class="header-about"
+                href={aboutLink.href}
+                aria-current={current(aboutLink)}
+            >
+                {aboutLink.label}
+            </a>
+            <a class="header-cta" href={followHref}>
+                Follow along <span aria-hidden="true">→</span>
+            </a>
+
+            <button
+                class="menu-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-controls="site-menu"
+            >
+                <span class="menu-toggle-label">Menu</span>
+                <span class="menu-toggle-icon" aria-hidden="true">
+                    <span></span>
+                    <span></span>
+                </span>
+            </button>
+        </div>
+    </div>
+
+    <!--
+        Small screens: the same links as a menu panel. Without JavaScript the
+        panel simply stays open under the bar, so navigation never disappears.
+    -->
+    <nav class="site-menu" id="site-menu" aria-label="Menu">
+        <ul>
+            {[...sectionLinks, aboutLink].map((link, index) => (
+                <li>
+                    <a href={link.href} aria-current={current(link)}>
+                        <span class="site-menu-index" aria-hidden="true">
+                            {String(index + 1).padStart(2, "0")}
+                        </span>
+                        <span class="site-menu-label">{link.label}</span>
+                        <span class="site-menu-arrow" aria-hidden="true">→</span>
+                    </a>
+                </li>
+            ))}
+        </ul>
+        <a class="site-menu-cta" href={followHref}>
+            Follow along <span aria-hidden="true">→</span>
+        </a>
+    </nav>
+</header>
+
+<script>
+    const header = document.querySelector<HTMLElement>(".site-header");
+    const toggle = header?.querySelector<HTMLButtonElement>(".menu-toggle");
+    const menu = header?.querySelector<HTMLElement>(".site-menu");
+
+    if (header && toggle && menu) {
+        header.dataset.menu = "closed";
+
+        const setOpen = (open: boolean, returnFocus = false) => {
+            header.dataset.menu = open ? "open" : "closed";
+            toggle.setAttribute("aria-expanded", String(open));
+            const label = toggle.querySelector(".menu-toggle-label");
+            if (label) label.textContent = open ? "Close" : "Menu";
+            if (open) menu.querySelector<HTMLAnchorElement>("a")?.focus();
+            else if (returnFocus) toggle.focus();
+        };
+
+        toggle.addEventListener("click", () =>
+            setOpen(header.dataset.menu !== "open"),
+        );
+
+        // Escape closes the menu and returns focus to the button.
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && header.dataset.menu === "open") {
+                setOpen(false, true);
+            }
+        });
+
+        // Following an in-page link (e.g. #newsletter) should close the menu.
+        menu.addEventListener("click", (event) => {
+            if ((event.target as HTMLElement).closest("a")) setOpen(false);
+        });
+
+        // Growing past the breakpoint with the menu open: reset it.
+        matchMedia("(min-width: 1101px)").addEventListener("change", (event) => {
+            if (event.matches) setOpen(false);
+        });
+    }
+</script>

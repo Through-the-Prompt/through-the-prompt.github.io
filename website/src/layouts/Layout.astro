@@ -1,0 +1,128 @@
+---
+import "../styles/global.css";
+import Header from "../components/layout/Header.astro";
+import Footer from "../components/layout/Footer.astro";
+
+interface Props {
+    title?: string;
+    description?: string;
+    /** Share image: a path under public/ or an absolute URL. */
+    image?: string;
+    imageAlt?: string;
+    /** Open Graph type. Articles and videos set their own. */
+    type?: "website" | "article" | "video.other";
+    /** For type "article": dates, section and tags for link previews. */
+    published?: Date;
+    modified?: Date;
+    section?: string;
+    tags?: string[];
+    /** schema.org objects, rendered as JSON-LD (see lib/seo.ts). */
+    jsonLd?: object | object[];
+    /** Byline for articles and videos. */
+    author?: string;
+}
+
+const {
+    title = "Through the Prompt",
+    description = "Articles, videos and experiments on AI systems, software architecture and the trade-offs that show up in production.",
+    // 1200×630 share card, generated from scripts/og-card.html.
+    image = "og-default.png",
+    imageAlt = "Through the Prompt: notes on AI systems, software architecture and production trade-offs. NEX the robot steps out of a glowing orange doorway, waving.",
+    type = "website",
+    published,
+    modified,
+    section,
+    tags = [],
+    jsonLd,
+    author,
+} = Astro.props;
+
+const canonicalURL = new URL(Astro.url.pathname, Astro.site);
+const imageURL = /^https?:/.test(image)
+    ? image
+    : new URL(`${import.meta.env.BASE_URL}${image.replace(/^\//, "")}`, Astro.site).href;
+const isDefaultImage = image === "og-default.png";
+const structured = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
+// Escape "<" so content can never close the script tag early.
+const json = (value: object) => JSON.stringify(value).replace(/</g, "\\u003c");
+---
+
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+        <title>{title}</title>
+        <meta name="description" content={description} />
+        {author && <meta name="author" content={author} />}
+        <link rel="canonical" href={canonicalURL} />
+        <link rel="icon" href={`${import.meta.env.BASE_URL}favicon.ico`} sizes="48x48" />
+        <link rel="icon" type="image/svg+xml" href={`${import.meta.env.BASE_URL}favicon.svg`} />
+        <link rel="apple-touch-icon" href={`${import.meta.env.BASE_URL}apple-touch-icon.png`} />
+        <link
+            rel="alternate"
+            type="application/rss+xml"
+            title="Through the Prompt"
+            href={`${import.meta.env.BASE_URL}rss.xml`}
+        />
+
+        <link rel="sitemap" href={`${import.meta.env.BASE_URL}sitemap-index.xml`} />
+
+        <!-- Open Graph -->
+        <meta property="og:site_name" content="Through the Prompt" />
+        <meta property="og:locale" content="en_GB" />
+        <meta property="og:type" content={type} />
+        <meta property="og:url" content={canonicalURL} />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta property="og:image" content={imageURL} />
+        {isDefaultImage && <meta property="og:image:width" content="1200" />}
+        {isDefaultImage && <meta property="og:image:height" content="630" />}
+        <meta property="og:image:alt" content={imageAlt} />
+        {type === "article" && published && <meta property="article:published_time" content={published.toISOString()} />}
+        {type === "article" && (modified ?? published) && (
+            <meta property="article:modified_time" content={(modified ?? published)!.toISOString()} />
+        )}
+        {type === "article" && section && <meta property="article:section" content={section} />}
+        {type === "article" && tags.map((tag) => <meta property="article:tag" content={tag} />)}
+        <meta name="twitter:card" content="summary_large_image" />
+
+        {structured.map((item) => (
+            <script type="application/ld+json" set:html={json(item)} />
+        ))}
+
+        <!-- Fonts -->
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+            rel="stylesheet"
+        />
+
+        <!-- Theme initialization: runs before the page is painted -->
+        <script is:inline>
+            // Lets CSS tell "JavaScript is running" apart from no-JS fallbacks.
+            document.documentElement.classList.add("js");
+
+            // A saved choice wins; otherwise follow the system setting.
+            const saved = localStorage.getItem("theme");
+            document.documentElement.dataset.theme =
+                saved === "light" || saved === "dark"
+                    ? saved
+                    : window.matchMedia("(prefers-color-scheme: dark)").matches
+                      ? "dark"
+                      : "light";
+        </script>
+        <script>
+            import "../scripts/motion";
+        </script>
+    </head>
+
+    <body>
+        <a class="skip-link" href="#main">Skip to content</a>
+        <Header />
+        <slot />
+        <Footer />
+    </body>
+</html>

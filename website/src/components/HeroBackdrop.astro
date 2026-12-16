@@ -1,0 +1,221 @@
+---
+/**
+ * Abstract hero background from the brand board: a planet horizon whose rim
+ * runs from counterlight blue into ember orange, a few light rays, faint
+ * orbits, and city lights on the surface. Everything fades to black toward
+ * the copy and the bottom edge. Decorative only, so it's aria-hidden.
+ */
+
+// Deterministic pseudo-random numbers, so every build renders the same dots.
+function rng(seed: number) {
+    return () => {
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        return seed / 4294967296;
+    };
+}
+
+// Planet geometry in viewBox units (1440 × 900).
+const cx = 1080;
+const cy = 1720;
+const r = 1150;
+const hot = { x: 1350, y: cy - Math.sqrt(r * r - 270 * 270) };
+
+// City lights: a band just inside the rim, denser toward the orange side.
+const rand = rng(7);
+const lights = Array.from({ length: 150 }, () => {
+    const angle = -Math.PI / 2 + (rand() - 0.35) * 1.3;
+    const depth = 12 + Math.pow(rand(), 1.6) * 200;
+    const x = cx + Math.cos(angle) * (r - depth);
+    const y = cy + Math.sin(angle) * (r - depth);
+    const warmth = Math.min(1, Math.max(0, (x - 700) / 700));
+    return {
+        x: x.toFixed(1),
+        y: y.toFixed(1),
+        r: (0.6 + rand() * 1.3).toFixed(2),
+        o: (0.15 + rand() * 0.55 * (0.4 + warmth * 0.6)).toFixed(2),
+    };
+});
+
+const starRand = rng(21);
+const stars = Array.from({ length: 70 }, () => ({
+    x: (400 + starRand() * 1040).toFixed(1),
+    y: (starRand() * 520).toFixed(1),
+    r: (0.4 + starRand() * 0.8).toFixed(2),
+    o: (0.12 + starRand() * 0.35).toFixed(2),
+}));
+---
+
+<div class="hero-backdrop" aria-hidden="true">
+    <svg
+        viewBox="0 0 1440 900"
+        preserveAspectRatio="xMaxYMax slice"
+        xmlns="http://www.w3.org/2000/svg"
+    >
+        <defs>
+            <linearGradient id="hb-rim" gradientUnits="userSpaceOnUse" x1="274" y1="0" x2="1886" y2="0">
+                <stop offset="0" stop-color="#3b82f6" stop-opacity="0" />
+                <stop offset="0.3" stop-color="#3b82f6" stop-opacity="0.9" />
+                <stop offset="0.55" stop-color="#ff7a00" />
+                <stop offset="0.67" stop-color="#ffc08a" />
+                <stop offset="0.85" stop-color="#ff7a00" stop-opacity="0.6" />
+                <stop offset="1" stop-color="#ff7a00" stop-opacity="0" />
+            </linearGradient>
+            <radialGradient id="hb-planet" cx="0.62" cy="0" r="0.6">
+                <stop offset="0" stop-color="#16141a" />
+                <stop offset="0.5" stop-color="#08090d" />
+                <stop offset="1" stop-color="#050505" />
+            </radialGradient>
+            <radialGradient id="hb-hot">
+                <stop offset="0" stop-color="#ffb070" stop-opacity="0.9" />
+                <stop offset="0.35" stop-color="#ff7a00" stop-opacity="0.45" />
+                <stop offset="1" stop-color="#ff7a00" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="hb-sky" cx="0.7" cy="0.75" r="0.7">
+                <stop offset="0" stop-color="#1b2a52" stop-opacity="0.55" />
+                <stop offset="1" stop-color="#050505" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient id="hb-ray" x1="0" y1="1" x2="0" y2="0">
+                <stop offset="0" stop-color="#ff7a00" stop-opacity="0.7" />
+                <stop offset="1" stop-color="#ff7a00" stop-opacity="0" />
+            </linearGradient>
+            <filter id="hb-glow" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="28" />
+            </filter>
+            <filter id="hb-soft" x="-5%" y="-5%" width="110%" height="110%">
+                <feGaussianBlur stdDeviation="1.2" />
+            </filter>
+        </defs>
+
+        <rect width="1440" height="900" fill="url(#hb-sky)" />
+
+        {[0, 1, 2].map((group) => (
+            <g fill="#f5f5f5" class={`hb-twinkle hb-twinkle--${group}`}>
+                {stars.filter((_, i) => i % 3 === group).map((s) => <circle cx={s.x} cy={s.y} r={s.r} opacity={s.o} />)}
+            </g>
+        ))}
+
+        {/* Orbits */}
+        <g fill="none" stroke="#3b82f6" stroke-opacity="0.14">
+            <circle cx={cx} cy={cy} r={r + 170} />
+            <circle cx={cx} cy={cy} r={r + 420} stroke-dasharray="2 10" class="hb-orbit" />
+        </g>
+
+        {/* Rays from the bright point on the horizon */}
+        <g stroke="url(#hb-ray)" stroke-width="1" class="hb-rays">
+            <line x1={hot.x} y1={hot.y} x2="760" y2="0" />
+            <line x1={hot.x} y1={hot.y} x2="1180" y2="0" />
+            <line x1={hot.x} y1={hot.y} x2="1440" y2="120" />
+        </g>
+        <polygon
+            points={`${hot.x},${hot.y} 1180,0 1440,0 1440,120`}
+            fill="url(#hb-ray)"
+            opacity="0.08"
+        />
+
+        {/* Planet */}
+        <circle cx={cx} cy={cy} r={r} fill="url(#hb-planet)" />
+        <circle cx={cx} cy={cy} r={r} fill="none" stroke="url(#hb-rim)" stroke-width="70" opacity="0.5" filter="url(#hb-glow)" class="hb-atmo" />
+        <circle cx={cx} cy={cy} r={r} fill="none" stroke="url(#hb-rim)" stroke-width="2.5" filter="url(#hb-soft)" />
+
+        {[0, 1].map((group) => (
+            <g fill="#ff9a40" class={`hb-twinkle hb-twinkle--city-${group}`}>
+                {lights.filter((_, i) => i % 2 === group).map((l) => <circle cx={l.x} cy={l.y} r={l.r} opacity={l.o} />)}
+            </g>
+        ))}
+
+        <ellipse cx={hot.x} cy={hot.y} rx="340" ry="90" fill="url(#hb-hot)" class="hb-hot" />
+    </svg>
+</div>
+
+<style>
+    .hero-backdrop {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+
+    /* Ambient motion, very slow: the bright point breathes, the atmosphere
+       glows and fades, stars and city lights twinkle, the outer orbit drifts. */
+    @media (prefers-reduced-motion: no-preference) {
+        .hb-hot,
+        .hb-orbit {
+            transform-box: fill-box;
+            transform-origin: center;
+        }
+
+        .hb-hot {
+            animation: hb-breathe 7s var(--ease-in-out) infinite alternate;
+        }
+
+        .hb-atmo {
+            animation: hb-atmo 9s var(--ease-in-out) infinite alternate;
+        }
+
+        .hb-rays {
+            animation: hb-rays 11s var(--ease-in-out) infinite alternate;
+        }
+
+        .hb-orbit {
+            animation: hb-spin 240s linear infinite;
+        }
+
+        .hb-twinkle {
+            animation: hb-twinkle 5s var(--ease-in-out) infinite alternate;
+        }
+
+        .hb-twinkle--1 { animation-delay: -1.7s; animation-duration: 6s; }
+        .hb-twinkle--2 { animation-delay: -3.4s; animation-duration: 7s; }
+        .hb-twinkle--city-0 { animation-duration: 4s; }
+        .hb-twinkle--city-1 { animation-delay: -2s; animation-duration: 5.5s; }
+    }
+
+    @keyframes hb-breathe {
+        from { opacity: 0.75; transform: scaleX(0.94); }
+        to { opacity: 1; transform: scaleX(1.06); }
+    }
+
+    @keyframes hb-atmo {
+        from { opacity: 0.38; }
+        to { opacity: 0.58; }
+    }
+
+    @keyframes hb-rays {
+        from { opacity: 0.55; }
+        to { opacity: 1; }
+    }
+
+    @keyframes hb-twinkle {
+        from { opacity: 0.45; }
+        to { opacity: 1; }
+    }
+
+    @keyframes hb-spin {
+        to { transform: rotate(360deg); }
+    }
+
+    /* Fade to black: behind the copy on the left, and along the bottom. */
+    .hero-backdrop::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background:
+            linear-gradient(to top, #050505 0%, transparent 22%),
+            linear-gradient(to right, #050505 0%, #050505 22%, rgb(5 5 5 / 0.6) 42%, transparent 62%);
+    }
+
+    @media (max-width: 1100px) {
+        .hero-backdrop::after {
+            background:
+                linear-gradient(to top, #050505 0%, transparent 18%),
+                linear-gradient(to bottom, #050505 0%, #050505 30%, rgb(5 5 5 / 0.5) 50%, transparent 70%);
+        }
+    }
+</style>

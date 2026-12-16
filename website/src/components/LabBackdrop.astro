@@ -1,0 +1,93 @@
+---
+/**
+ * Living Lab: graph paper from the lab notebook, lit by a warm glow where
+ * NEX holds the cube and a cool one behind. Sits under NEX in the title
+ * band. Fades to black behind the copy. Decorative, aria-hidden.
+ */
+---
+
+<div class="lab-backdrop" aria-hidden="true">
+    <svg viewBox="0 0 1440 560" preserveAspectRatio="xMaxYMax slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+            <pattern id="lab-minor" width="24" height="24" patternUnits="userSpaceOnUse">
+                <path d="M24 0H0V24" fill="none" stroke="#3b82f6" stroke-opacity="0.12" />
+            </pattern>
+            <pattern id="lab-major" width="120" height="120" patternUnits="userSpaceOnUse">
+                <rect width="120" height="120" fill="url(#lab-minor)" />
+                <path d="M120 0H0V120" fill="none" stroke="#3b82f6" stroke-opacity="0.28" />
+            </pattern>
+            <radialGradient id="lab-paper" cx="0.8" cy="0.55" r="0.42">
+                <stop offset="0" stop-color="#fff" />
+                <stop offset="1" stop-color="#000" />
+            </radialGradient>
+            <mask id="lab-mask">
+                <rect width="1440" height="560" fill="url(#lab-paper)" />
+            </mask>
+            <radialGradient id="lab-warm">
+                <stop offset="0" stop-color="#ff7a00" stop-opacity="0.5" />
+                <stop offset="1" stop-color="#ff7a00" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="lab-cool">
+                <stop offset="0" stop-color="#1b2a52" stop-opacity="0.8" />
+                <stop offset="1" stop-color="#1b2a52" stop-opacity="0" />
+            </radialGradient>
+        </defs>
+
+        <ellipse cx="1240" cy="300" rx="420" ry="300" fill="url(#lab-cool)" />
+        <rect width="1440" height="560" fill="url(#lab-major)" mask="url(#lab-mask)" />
+        <ellipse cx="1040" cy="330" rx="240" ry="200" fill="url(#lab-warm)" class="amb-breathe" />
+    </svg>
+</div>
+
+<style>
+    .lab-backdrop {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+
+
+    /* Ambient motion, very slow; off for reduced motion. */
+    @media (prefers-reduced-motion: no-preference) {
+        .amb-breathe { animation: amb-breathe 4.5s var(--ease-in-out) infinite alternate; }
+    }
+
+    @keyframes amb-breathe {
+        from { opacity: 0.6; }
+        to { opacity: 1; }
+    }
+
+    @keyframes amb-float {
+        from { transform: translateY(0); }
+        to { transform: translateY(-7px); }
+    }
+
+    @keyframes amb-spin {
+        to { transform: rotate(360deg); }
+    }
+
+    @keyframes amb-march {
+        to { stroke-dashoffset: -28; }
+    }
+
+    .lab-backdrop::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(to right, #050505 0%, #050505 30%, rgb(5 5 5 / 0.5) 50%, transparent 68%);
+    }
+
+    @media (max-width: 900px) {
+        .lab-backdrop::after {
+            background: linear-gradient(to bottom, #050505 0%, rgb(5 5 5 / 0.8) 40%, transparent 70%);
+        }
+    }
+</style>

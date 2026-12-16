@@ -1,0 +1,196 @@
+---
+/**
+ * "Portals & possibilities" from the brand board: a doorway of light standing
+ * on a dark floor, spilling ember onto a perspective grid under a blue night
+ * sky. Fades to black behind the copy. Decorative, aria-hidden.
+ */
+
+const horizon = 330;
+const vp = { x: 1230, y: horizon }; // vanishing point
+const base = 430; // where the doorway meets the floor
+
+// Doorway: the lit opening and the slab around it.
+const open = { l: 1172, r: 1288, t: 170 };
+const slab = { l: 1140, r: 1320, t: 140 };
+const depth = 34; // visible thickness of the slab's left side
+
+const f = (n: number) => n.toFixed(1);
+
+// Floor grid: rays from the vanishing point, and cross lines spaced
+// closer together toward the horizon.
+const rays = Array.from({ length: 19 }, (_, i) => {
+    const x = vp.x + (i - 9) * 190;
+    return { x2: x, y2: 560 };
+});
+const crossings = Array.from({ length: 7 }, (_, i) => horizon + Math.pow((i + 1) / 7, 2) * 230);
+
+function rng(seed: number) {
+    return () => {
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        return seed / 4294967296;
+    };
+}
+const rand = rng(11);
+const stars = Array.from({ length: 60 }, () => ({
+    x: f(560 + rand() * 880),
+    y: f(rand() * (horizon - 40)),
+    r: f(0.4 + rand() * 0.8),
+    o: (0.12 + rand() * 0.35).toFixed(2),
+}));
+---
+
+<div class="portal-backdrop" aria-hidden="true">
+    <svg viewBox="0 0 1440 560" preserveAspectRatio="xMaxYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+            <linearGradient id="pb-sky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#050505" />
+                <stop offset="0.45" stop-color="#0c1530" />
+                <stop offset="0.59" stop-color="#1b2a52" />
+                <stop offset="0.59" stop-color="#07080b" />
+                <stop offset="1" stop-color="#050505" />
+            </linearGradient>
+            <linearGradient id="pb-door" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#ff7a00" />
+                <stop offset="0.55" stop-color="#ffb070" />
+                <stop offset="1" stop-color="#fff1e0" />
+            </linearGradient>
+            <linearGradient id="pb-spill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#ffb070" stop-opacity="0.55" />
+                <stop offset="1" stop-color="#ff7a00" stop-opacity="0" />
+            </linearGradient>
+            <linearGradient id="pb-face" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#121318" />
+                <stop offset="1" stop-color="#1c1d24" />
+            </linearGradient>
+            <radialGradient id="pb-halo">
+                <stop offset="0" stop-color="#ff7a00" stop-opacity="0.55" />
+                <stop offset="0.5" stop-color="#ff7a00" stop-opacity="0.15" />
+                <stop offset="1" stop-color="#ff7a00" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient id="pb-horizon" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#3b82f6" stop-opacity="0" />
+                <stop offset="0.6" stop-color="#3b82f6" stop-opacity="0.6" />
+                <stop offset="0.85" stop-color="#ff9a40" stop-opacity="0.8" />
+                <stop offset="1" stop-color="#3b82f6" stop-opacity="0.3" />
+            </linearGradient>
+            <filter id="pb-blur" x="-50%" y="-50%" width="200%" height="200%">
+                <feGaussianBlur stdDeviation="6" />
+            </filter>
+            <clipPath id="pb-floor">
+                <rect x="0" y={horizon} width="1440" height={560 - horizon} />
+            </clipPath>
+        </defs>
+
+        <rect width="1440" height="560" fill="url(#pb-sky)" />
+
+        <g fill="#f5f5f5" class="amb-breathe amb-slow">
+            {stars.map((s) => <circle cx={s.x} cy={s.y} r={s.r} opacity={s.o} />)}
+        </g>
+
+        {/* Floor grid */}
+        <g clip-path="url(#pb-floor)" stroke="#3b82f6" stroke-opacity="0.16">
+            {rays.map((ray) => <line x1={vp.x} y1={vp.y} x2={f(ray.x2)} y2={ray.y2} />)}
+            {crossings.map((y) => <line x1="0" y1={f(y)} x2="1440" y2={f(y)} />)}
+        </g>
+
+        <rect x="0" y={horizon - 1} width="1440" height="2" fill="url(#pb-horizon)" filter="url(#pb-blur)" />
+        <rect x="0" y={horizon} width="1440" height="1" fill="url(#pb-horizon)" />
+
+        {/* Light: halo behind the door and the spill on the floor */}
+        <ellipse cx={(open.l + open.r) / 2} cy="300" rx="300" ry="260" fill="url(#pb-halo)" class="amb-breathe" />
+        <polygon
+            points={`${open.l},${base} ${open.r},${base} 1440,560 980,560`}
+            fill="url(#pb-spill)"
+            class="amb-breathe"
+        />
+
+        {/* The slab: left side, front face with the opening cut out */}
+        <polygon
+            points={`${slab.l},${slab.t} ${slab.l - depth},${slab.t + 14} ${slab.l - depth},${base - 6} ${slab.l},${base}`}
+            fill="#0b0c10"
+            stroke="#ff7a00"
+            stroke-opacity="0.35"
+        />
+        <path
+            d={`M${slab.l},${slab.t} H${slab.r} V${base} H${slab.l} Z M${open.l},${open.t} V${base} H${open.r} V${open.t} Z`}
+            fill="url(#pb-face)"
+            fill-rule="evenodd"
+        />
+        <rect x={open.l} y={open.t} width={open.r - open.l} height={base - open.t} fill="url(#pb-door)" class="pb-door" />
+
+        {/* Rim light where the opening's glow hits the slab */}
+        <rect
+            x={open.l - 3} y={open.t - 3} width={open.r - open.l + 6} height={base - open.t + 3}
+            fill="none" stroke="#ff7a00" stroke-width="6" opacity="0.7" filter="url(#pb-blur)"
+        />
+        <path
+            d={`M${slab.l},${base} V${slab.t} H${slab.r} V${base}`}
+            fill="none" stroke="#ff9a40" stroke-opacity="0.55"
+        />
+    </svg>
+</div>
+
+<style>
+    .portal-backdrop {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+
+
+    /* Ambient motion, very slow; off for reduced motion. */
+    @media (prefers-reduced-motion: no-preference) {
+        .amb-breathe { animation: amb-breathe 5s var(--ease-in-out) infinite alternate; }
+        .amb-slow { animation-duration: 7s; animation-delay: -2s; }
+        .pb-door { animation: pb-flicker 5s var(--ease-in-out) infinite alternate; }
+    }
+
+    @keyframes amb-breathe {
+        from { opacity: 0.6; }
+        to { opacity: 1; }
+    }
+
+    @keyframes amb-float {
+        from { transform: translateY(0); }
+        to { transform: translateY(-7px); }
+    }
+
+    @keyframes amb-spin {
+        to { transform: rotate(360deg); }
+    }
+
+    @keyframes pb-flicker {
+        from { opacity: 0.88; }
+        to { opacity: 1; }
+    }
+
+    @keyframes amb-march {
+        to { stroke-dashoffset: -28; }
+    }
+
+    .portal-backdrop::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background:
+            linear-gradient(to top, #050505 0%, transparent 22%),
+            linear-gradient(to right, #050505 0%, #050505 34%, rgb(5 5 5 / 0.6) 55%, transparent 72%);
+    }
+
+    /* Once the title runs under the art, dim the art to a texture. */
+    @media (max-width: 1180px) {
+        .portal-backdrop::after {
+            background:
+                linear-gradient(to top, #050505 0%, transparent 30%),
+                linear-gradient(to right, #050505 0%, rgb(5 5 5 / 0.85) 40%, rgb(5 5 5 / 0.35) 100%);
+        }
+    }
+</style>

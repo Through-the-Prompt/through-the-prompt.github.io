@@ -1,0 +1,104 @@
+---
+/**
+ * A terminal session for CLI commands. Copy takes the commands only: no "$"
+ * prompts and no output.
+ *
+ * In MDX:
+ *   <Terminal command="npm install shiki" />
+ *   <Terminal
+ *       title="Install and run"
+ *       commands={["ollama pull llama3.2", "ollama run llama3.2"]}
+ *       output="pulling manifest… success"
+ *   />
+ */
+import CopyButton from "./CopyButton.astro";
+
+interface Props {
+    /** One command. Use `commands` for several. */
+    command?: string;
+    commands?: string[];
+    /** What the last command prints. Shown, never copied. */
+    output?: string;
+    /** Label in the header, e.g. "zsh" or "Install". Defaults to "Terminal". */
+    title?: string;
+}
+
+const { command, commands = [], output, title = "Terminal" } = Astro.props;
+const lines = command ? [command, ...commands] : commands;
+const copyText = lines.join("\n");
+---
+
+<figure class="terminal" data-copy-root>
+    <figcaption class="terminal-head">
+        <span class="terminal-title">
+            <span class="terminal-glyph" aria-hidden="true">&gt;_</span>
+            {title}
+        </span>
+        <CopyButton text={copyText} label={lines.length > 1 ? "Copy commands" : "Copy command"} />
+    </figcaption>
+    <pre class="terminal-body"><code>{lines.map((line) => (
+        <span class="terminal-line"><span class="terminal-prompt" aria-hidden="true">$ </span>{line}</span>
+    ))}{output && <span class="terminal-output">{output}</span>}</code></pre>
+</figure>
+
+<style>
+    .terminal {
+        margin: 32px 0;
+        background: var(--panel);
+        color: var(--panel-foreground);
+        border: 1px solid color-mix(in srgb, var(--panel-foreground) 10%, transparent);
+    }
+
+    .terminal-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        padding: 10px 16px;
+        border-bottom: 1px solid color-mix(in srgb, var(--panel-foreground) 10%, transparent);
+    }
+
+    .terminal-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--panel-muted);
+        font: 500 var(--type-label) var(--font-mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    .terminal-glyph {
+        color: var(--color-brand-orange);
+        letter-spacing: 0;
+    }
+
+    .terminal-body {
+        overflow-x: auto;
+        margin: 0;
+        padding: 20px 16px;
+        background: transparent;
+        font: var(--type-small) / 1.75 var(--font-mono);
+    }
+
+    .terminal-body code {
+        font: inherit;
+    }
+
+    .terminal-line,
+    .terminal-output {
+        display: block;
+        white-space: pre;
+    }
+
+    .terminal-prompt {
+        color: var(--color-brand-orange);
+        user-select: none;
+    }
+
+    .terminal-output {
+        margin-top: 4px;
+        color: var(--panel-muted);
+        white-space: pre-wrap;
+    }
+</style>

@@ -1,0 +1,164 @@
+/* Base reveal state: hidden only when JavaScript is there to reveal it. */
+
+.js span.reveal {
+    display: inline-block;
+}
+
+.js .reveal {
+    opacity: 0;
+    transition:
+        opacity var(--reveal-duration, 700ms) ease,
+        transform var(--reveal-duration, 700ms) cubic-bezier(0.22, 1, 0.36, 1);
+
+    transition-delay: var(--reveal-delay, 0ms);
+    will-change: opacity, transform;
+}
+
+/* Starting positions */
+
+.js .reveal--up {
+    transform: translateY(28px);
+}
+
+.js .reveal--down {
+    transform: translateY(-28px);
+}
+
+.js .reveal--left {
+    transform: translateX(28px);
+}
+
+.js .reveal--right {
+    transform: translateX(-28px);
+}
+
+/* Visible state */
+
+.js .reveal.is-visible {
+    opacity: 1;
+    transform: translate(0, 0);
+}
+
+/* Accessibility */
+
+@media (prefers-reduced-motion: reduce) {
+    .reveal {
+        opacity: 1;
+        transform: none;
+        transition: none;
+        will-change: auto;
+    }
+}
+/* ------------------------------------------------------------------
+   Arrival, ambient motion and page transitions.
+   Everything below runs only when the visitor hasn't asked for reduced
+   motion, and only once JavaScript has marked the page (.js), so content
+   is never hidden without a way to show it.
+   ------------------------------------------------------------------ */
+
+:root {
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+@keyframes rise-in {
+    from {
+        opacity: 0;
+        transform: translateY(18px);
+    }
+}
+
+@keyframes fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+/* Slow "lights coming on" for the art behind every dark band. */
+@keyframes backdrop-in {
+    from {
+        opacity: 0;
+        transform: scale(1.03);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .js :is(.hero-backdrop, .network-backdrop, .layers-backdrop, .portal-backdrop, .lens-backdrop, .mark-backdrop, .lab-backdrop) {
+        animation: backdrop-in 1600ms var(--ease-out) both;
+    }
+
+    /* Band copy arrives in reading order: title, intro, then actions. */
+    .js .topic-band-inner:not(.lab-band-inner, .not-found-inner) > *,
+    .js .lab-band-copy > *,
+    .js .not-found-copy > * {
+        animation: rise-in 800ms var(--ease-out) both;
+    }
+
+    .js .topic-band-inner:not(.lab-band-inner, .not-found-inner) > :nth-child(2),
+    .js .lab-band-copy > :nth-child(2),
+    .js .not-found-copy > :nth-child(2) {
+        animation-delay: 120ms;
+    }
+
+    .js .topic-band-inner:not(.lab-band-inner, .not-found-inner) > :nth-child(3),
+    .js .lab-band-copy > :nth-child(3),
+    .js .not-found-copy > :nth-child(3) {
+        animation-delay: 240ms;
+    }
+
+    .js .not-found-copy > :nth-child(4) {
+        animation-delay: 360ms;
+    }
+
+    /* NEX steps up last, from the band's bottom edge. */
+    .js :is(.lab-nex, .not-found-nex) {
+        animation: rise-in 1000ms var(--ease-out) 300ms both;
+    }
+
+    /* Rows in lists fade up in a short stagger as they scroll in.
+       --stagger is set per row (capped), see EntryList and the home topics. */
+    .js .reveal-row {
+        opacity: 0;
+        transform: translateY(14px);
+        transition:
+            opacity 600ms ease,
+            transform 600ms var(--ease-out);
+        transition-delay: calc(var(--stagger, 0) * 70ms);
+    }
+
+    .js .reveal-row.is-visible {
+        opacity: 1;
+        transform: none;
+    }
+
+    /* Cross-fade between pages (browsers that support cross-document view
+       transitions; others just navigate). The header stays put. */
+    @view-transition {
+        navigation: auto;
+    }
+
+    ::view-transition-old(root) {
+        animation: 160ms ease both fade-out;
+    }
+
+    ::view-transition-new(root) {
+        animation: 280ms var(--ease-out) both rise-in-small;
+    }
+
+    .site-header {
+        view-transition-name: site-header;
+    }
+}
+
+@keyframes fade-out {
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes rise-in-small {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}

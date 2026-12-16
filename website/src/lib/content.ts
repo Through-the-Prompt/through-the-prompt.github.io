@@ -1,0 +1,204 @@
+import { getCollection, type CollectionEntry } from "astro:content";
+
+const base = import.meta.env.BASE_URL;
+
+export type ContentType = "Article" | "Video" | "Experiment" | "Project";
+
+/** The three editorial topics used by articles and videos. */
+export type TopicKey = "artificial-intelligence" | "engineering" | "perspectives";
+
+export const topicLabels: Record<TopicKey, string> = {
+    "artificial-intelligence": "Artificial Intelligence",
+    engineering: "Engineering",
+    perspectives: "Perspectives",
+};
+
+export const formatLabels: Record<string, string> = {
+    "deep-dive": "Deep Dive",
+    tutorial: "Tutorial",
+    explainer: "Explainer",
+    "build-log": "Build Log",
+    opinion: "Opinion",
+    conversation: "Conversation",
+    demonstration: "Demonstration",
+};
+
+export const statusLabels: Record<string, string> = {
+    planning: "Planning",
+    exploring: "Exploring",
+    "in-progress": "In progress",
+    "in-development": "In development",
+    active: "Active",
+    completed: "Completed",
+    paused: "Paused",
+    archived: "Archived",
+};
+
+/** A single entry from any collection, flattened for listings and cards. */
+export interface ContentItem {
+    id: string;
+    type: ContentType;
+    title: string;
+    description: string;
+    /** Publication date, or the latest update for lab entries. */
+    date: Date;
+    /** Editorial topic keys (articles and videos only). */
+    topicKeys: TopicKey[];
+    /** Human-readable topics: editorial labels or free-form lab topics. */
+    topics: string[];
+    tags: string[];
+    /** Format label (articles and videos) or status label (lab entries). */
+    kind: string;
+    /** Reading time, video duration or status. */
+    meta: string;
+    featured: boolean;
+    href: string;
+}
+
+/** The call to action for an entry, by type: what the reader will do there. */
+export const actionLabels: Record<ContentType, string> = {
+    Article: "Read article",
+    Video: "Watch video",
+    Experiment: "View experiment",
+    Project: "View project",
+};
+
+/** Where every "see all" link points, with one name everywhere. */
+export const libraryLinkLabel = "Everything on the site";
+
+const notDraft = ({ data }: { data: { draft: boolean } }) => !data.draft;
+
+export function readingTime(body: string | undefined): number {
+    const words = body?.trim().split(/\s+/).filter(Boolean).length ?? 0;
+    return Math.max(1, Math.round(words / 200));
+}
+
+export function formatDate(
+    date: Date,
+    style: "long" | "short" | "month" = "long",
+): string {
+    const options: Intl.DateTimeFormatOptions =
+        style === "month"
+            ? { month: "long", year: "numeric" }
+            : { day: "numeric", month: style, year: "numeric" };
+    return new Intl.DateTimeFormat("en-GB", options).format(date);
+}
+
+export const experimentHref = (id: string) => `${base}lab/experiments/${id}/`;
+export const projectHref = (id: string) => `${base}lab/projects/${id}/`;
+
+function fromArticle(entry: CollectionEntry<"articles">): ContentItem {
+    const { data } = entry;
+    return {
+        id: entry.id,
+        type: "Article",
+        title: data.title,
+        description: data.description,
+        date: data.updatedDate ?? data.pubDate,
+        topicKeys: data.topics,
+        topics: data.topics.map((topic) => topicLabels[topic]),
+        tags: data.tags,
+        kind: formatLabels[data.format] ?? data.format,
+        meta: `${readingTime(entry.body)} min read`,
+        featured: data.featured,
+        href: `${base}articles/${entry.id}/`,
+    };
+}
+
+function fromVideo(entry: CollectionEntry<"videos">): ContentItem {
+    const { data } = entry;
+    return {
+        id: entry.id,
+        type: "Video",
+        title: data.title,
+        description: data.description,
+        date: data.updatedDate ?? data.pubDate,
+        topicKeys: data.topics,
+        topics: data.topics.map((topic) => topicLabels[topic]),
+        tags: data.tags,
+        kind: formatLabels[data.format] ?? data.format,
+        meta: data.duration ? `${data.duration} watch` : "Video",
+        featured: data.featured,
+        href: `${base}videos/${entry.id}/`,
+    };
+}
+
+function fromExperiment(entry: CollectionEntry<"experiments">): ContentItem {
+    const { data } = entry;
+    return {
+        id: entry.id,
+        type: "Experiment",
+        title: data.title,
+        description: data.description,
+        date: data.updatedDate ?? data.startedDate,
+        topicKeys: [],
+        topics: data.topics,
+        tags: data.tools,
+        kind: statusLabels[data.status] ?? data.status,
+        meta: statusLabels[data.status] ?? data.status,
+        featured: data.featured,
+        href: experimentHref(entry.id),
+    };
+}
+
+function fromProject(entry: CollectionEntry<"projects">): ContentItem {
+    const { data } = entry;
+    return {
+        id: entry.id,
+        type: "Project",
+        title: data.title,
+        description: data.description,
+        date: data.updatedDate ?? data.startedDate,
+        topicKeys: [],
+        topics: data.topics,
+        tags: data.technologies,
+        kind: statusLabels[data.status] ?? data.status,
+        meta: statusLabels[data.status] ?? data.status,
+        featured: data.featured,
+        href: projectHref(entry.id),
+    };
+}
+
+const newestFirst = (a: ContentItem, b: ContentItem) =>
+    b.date.getTime() - a.date.getTime();
+
+/** Every published entry across all collections, newest first. */
+export async function getAllContent(): Promise<ContentItem[]> {
+    const [articles, videos, experiments, projects] = await Promise.all([
+        getCollection("articles", notDraft),
+        getCollection("videos", notDraft),
+        getCollection("experiments", notDraft),
+        getCollection("projects", notDraft),
+    ]);
+
+    return [
+        ...articles.map(fromArticle),
+        ...videos.map(fromVideo),
+        ...experiments.map(fromExperiment),
+        ...projects.map(fromProject),
+    ].sort(newestFirst);
+}
+
+/** Articles and videos, newest first, optionally limited to one topic. */
+export async function getStories(topic?: TopicKey): Promise<ContentItem[]> {
+    const all = await getAllContent();
+    return all.filter(
+        (item) =>
+            (item.type === "Article" || item.type === "Video") &&
+            (!topic || item.topicKeys.includes(topic)),
+    );
+}
+
+/** The first featured story, falling back to the newest one. */
+export function pickFeatured(items: ContentItem[]): ContentItem | undefined {
+    return items.find((item) => item.featured) ?? items[0];
+}
+
+/** Resolve `related` IDs (from any collection) in the order they are listed. */
+export async function getRelated(ids: string[]): Promise<ContentItem[]> {
+    if (ids.length === 0) return [];
+    const all = await getAllContent();
+    return ids
+        .map((id) => all.find((item) => item.id === id))
+        .filter((item): item is ContentItem => item !== undefined);
+}

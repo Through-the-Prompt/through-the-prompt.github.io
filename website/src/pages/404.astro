@@ -1,0 +1,54 @@
+---
+import { Picture } from "astro:assets";
+import Layout from "../layouts/Layout.astro";
+import LabBackdrop from "../components/LabBackdrop.astro";
+import { sectionLinks } from "../lib/navigation";
+import nex from "../assets/nex-404.png";
+import "../styles/topic.css";
+import "../styles/not-found.css";
+
+const base = import.meta.env.BASE_URL;
+---
+
+<Layout
+    title="Page not found — Through the Prompt"
+    description="This page doesn't exist or has moved."
+>
+    <main id="main" tabindex="-1">
+        <header class="topic-band not-found-band">
+            <LabBackdrop />
+            <div class="topic-band-inner not-found-inner">
+                <div class="not-found-copy">
+                    <span class="not-found-code">Error 404</span>
+                    <h1>This prompt returned nothing<span class="accent">.</span></h1>
+                    <p>
+                        The page you're looking for doesn't exist or has
+                        moved. Try one of the sections below, or start from the
+                        homepage.
+                    </p>
+                    <a class="not-found-home" href={base}>
+                        Go to the homepage <span aria-hidden="true">→</span>
+                    </a>
+                </div>
+                <Picture
+                    src={nex}
+                    formats={["avif", "webp"]}
+                    widths={[200, 300, 400, 600, 800]}
+                    sizes="(min-width: 1100px) 380px, (min-width: 900px) 300px, 200px"
+                    alt="NEX, the site's robot mascot, holding up an empty glowing cube with a puzzled look"
+                    loading="eager"
+                    fetchpriority="high"
+                    class="not-found-nex"
+                />
+            </div>
+        </header>
+
+        <nav class="topic-page not-found-links" aria-label="Sections">
+            {sectionLinks.map((link) => (
+                <a href={link.href}>
+                    {link.label} <span aria-hidden="true">→</span>
+                </a>
+            ))}
+        </nav>
+    </main>
+</Layout>

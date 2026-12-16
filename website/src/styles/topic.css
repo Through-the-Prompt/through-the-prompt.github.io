@@ -1,0 +1,156 @@
+/* Topic pages (Engineering, Artificial Intelligence, Perspectives).
+   One layout, rendered by components/TopicPage.astro. */
+
+/* Same left edge as the header and footer (7% of a 1440px frame). */
+.topic-page {
+    width: min(86%, 1238px);
+    margin-inline: auto;
+    padding-bottom: 120px;
+}
+
+.topic-hero {
+    padding: 112px 0 72px;
+    border-bottom: 1px solid var(--border);
+}
+
+.topic-hero h1 {
+    margin: 0 0 24px;
+    font-size: var(--type-display);
+    line-height: 0.98;
+    letter-spacing: -0.05em;
+}
+
+.topic-hero--figure {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 48px;
+    align-items: end;
+    padding-bottom: 0;
+}
+
+.topic-hero--figure > div {
+    padding-bottom: 72px;
+}
+
+/* Dark title band with a backdrop, like the homepage hero. Dark in both
+   themes; the local aliases flip the text to its on-dark values. */
+.topic-band {
+    --foreground: var(--ttp-color-neutral-50);
+    --muted: var(--ttp-color-neutral-400);
+    --accent-text: var(--color-brand-orange);
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background: #050505;
+    color: var(--foreground);
+    border-bottom: 1px solid var(--color-brand-orange);
+}
+
+.topic-band-inner {
+    position: relative;
+    z-index: 1;
+    width: min(86%, 1238px);
+    margin-inline: auto;
+    padding: 128px 0 112px;
+}
+
+.topic-band h1 {
+    max-width: 9em;
+    margin: 0 0 24px;
+    color: var(--foreground);
+    font-size: var(--type-display);
+    line-height: 0.98;
+    letter-spacing: -0.05em;
+}
+
+.topic-band .topic-intro {
+    max-width: 30em;
+}
+
+.accent {
+    color: var(--accent-text);
+}
+
+.topic-intro {
+    max-width: 38em;
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--type-lead);
+    line-height: 1.55;
+}
+
+.topic-latest {
+    padding-top: 72px;
+}
+
+.topic-latest-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 24px;
+    margin-bottom: 24px;
+}
+
+.topic-latest-heading h2 {
+    margin: 0;
+    color: var(--muted);
+    font: 500 var(--type-label) var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.topic-lab {
+    max-width: 38em;
+    margin: 72px 0 0;
+    color: var(--muted);
+    font-size: var(--type-body);
+}
+
+.topic-lab a {
+    color: var(--foreground);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--color-brand-orange);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 5px;
+}
+
+.topic-lab a:hover {
+    color: var(--accent-text);
+}
+
+@media (max-width: 760px) {
+    .topic-page,
+    .topic-band-inner {
+        width: 88%;
+    }
+
+    .topic-band-inner {
+        padding: 72px 0 64px;
+    }
+
+    .topic-band h1 {
+        font-size: var(--type-display-sm);
+    }
+
+    .topic-hero {
+        padding: 72px 0 48px;
+    }
+
+    .topic-hero h1 {
+        font-size: var(--type-display-sm);
+    }
+
+    .topic-hero--figure {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 32px;
+    }
+
+    .topic-hero--figure > div {
+        padding-bottom: 0;
+    }
+
+    .topic-latest {
+        padding-top: 48px;
+    }
+}

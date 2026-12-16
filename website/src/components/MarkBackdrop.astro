@@ -1,0 +1,133 @@
+---
+/**
+ * About: the brand mark itself, the doorway from the logo, standing large and
+ * lit like the portal on the brand board, with its reflection on a dark
+ * floor. Fades to black behind the copy. Decorative, aria-hidden.
+ */
+const paths = ["M 1534.31 2856.32 C 1534.74 2822.05 1534.42 2787.77 1534.66 2753.5 C 1535.86 2584.51 1535.05 2415.49 1536.54 2246.5 C 1537.12 2180.52 1537.15 2114.47 1538.35 2048.5 C 1539.52 1984.01 1547.33 1920.64 1562.71 1858 C 1587.14 1758.53 1646.94 1650.86 1716.37 1577.36 C 1777.05 1513.12 1850.74 1460.01 1932 1425.07 C 1992.81 1398.92 2057.54 1381.4 2123.5 1375.89 C 2268.6 1363.75 2417.17 1405.85 2536.23 1489.68 C 2552.8 1501.35 2582.42 1521.31 2597.39 1536.34 C 2585.67 1538.01 2573.79 1538.08 2562 1539.14 C 2500.33 1544.72 2419.74 1569.32 2363.94 1600.75 C 2330.43 1619.63 2298.72 1641.64 2269.07 1666.14 C 2182.94 1737.34 2111.97 1850.75 2081.3 1958 C 2065.19 2014.31 2052.64 2090.29 2051.85 2153 C 2051.68 2166.33 2051.55 2179.67 2051.54 2193 C 2051.39 2376.68 2049.03 2560.34 2046.93 2744 C 2046.02 2823.7 2046.65 2903.5 2044.31 2983.18 L 1534.31 2856.32 z", "M 2316.04 2708.59 C 2315.9 2704.06 2315.74 2699.54 2315.7 2695 C 2314.4 2570.35 2315 2445.66 2315.17 2321 C 2315.23 2279.35 2314.64 2237.64 2315.07 2196 C 2315.21 2182.14 2315.78 2174.21 2321.3 2161.58 C 2326.44 2149.82 2332.14 2138.31 2337.36 2126.59 C 2372.54 2047.58 2406.71 1968.1 2441.47 1888.91 C 2441.48 1888.9 2443.64 1883.88 2443.65 1883.87 C 2453.93 1859.63 2463.79 1835.25 2474.34 1811.11 C 2501.3 1749.41 2527.67 1687.43 2555.23 1626 C 2566.76 1600.31 2577.82 1574.37 2589.47 1548.75 C 2592.68 1541.7 2593.09 1541.72 2596.57 1536.63 C 2641.51 1574.14 2695.71 1642.26 2726.78 1694.57 C 2752.16 1737.29 2773 1782.74 2788.52 1829.94 C 2812.93 1904.21 2828.24 1975.97 2829.17 2054.5 C 2830.18 2141 2828.52 2227.5 2827.92 2314 C 2827.92 2314.01 2827.87 2322.49 2827.87 2322.5 C 2827.08 2468.84 2828.37 2615.17 2828.15 2761.5 C 2828.12 2784.4 2827.6 2807.31 2827.65 2830.2 L 2316.04 2708.59 z"];
+// The mark's own viewBox is 1534 1375 1296 1608; scale it to 320 tall.
+const scale = 320 / 1608;
+const x = 1080;
+const y = 100;
+const transform = `translate(${x} ${y}) scale(${scale}) translate(-1534 -1375)`;
+const floor = y + 320;
+---
+
+<div class="mark-backdrop" aria-hidden="true">
+    <svg viewBox="0 0 1440 560" preserveAspectRatio="xMaxYMid slice" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+            <linearGradient id="mk-fill" gradientUnits="userSpaceOnUse" x1="0" y1={y} x2="0" y2={floor}>
+                <stop offset="0" stop-color="#2a1607" />
+                <stop offset="0.7" stop-color="#140b05" />
+                <stop offset="1" stop-color="#3a1c06" />
+            </linearGradient>
+            <radialGradient id="mk-halo">
+                <stop offset="0" stop-color="#ff7a00" stop-opacity="0.45" />
+                <stop offset="0.5" stop-color="#ff7a00" stop-opacity="0.12" />
+                <stop offset="1" stop-color="#ff7a00" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="mk-sky" cx="0.82" cy="0.4" r="0.55">
+                <stop offset="0" stop-color="#16244a" stop-opacity="0.6" />
+                <stop offset="1" stop-color="#050505" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient id="mk-reflect" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#fff" stop-opacity="0.35" />
+                <stop offset="0.5" stop-color="#fff" stop-opacity="0" />
+            </linearGradient>
+            <mask id="mk-reflect-mask" maskContentUnits="userSpaceOnUse">
+                <rect x="0" y={floor} width="1440" height={560 - floor} fill="url(#mk-reflect-fade)" />
+            </mask>
+            <linearGradient id="mk-reflect-fade" gradientUnits="userSpaceOnUse" x1="0" y1={floor} x2="0" y2={floor + 130}>
+                <stop offset="0" stop-color="#fff" stop-opacity="0.4" />
+                <stop offset="1" stop-color="#fff" stop-opacity="0" />
+            </linearGradient>
+            <linearGradient id="mk-floor-line" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#3b82f6" stop-opacity="0" />
+                <stop offset="0.65" stop-color="#3b82f6" stop-opacity="0.5" />
+                <stop offset="0.8" stop-color="#ff9a40" stop-opacity="0.8" />
+                <stop offset="1" stop-color="#3b82f6" stop-opacity="0.2" />
+            </linearGradient>
+            <filter id="mk-glow" x="-40%" y="-40%" width="180%" height="180%">
+                <feGaussianBlur stdDeviation="18" />
+            </filter>
+        </defs>
+
+        <rect width="1440" height="560" fill="url(#mk-sky)" />
+        <ellipse class="amb-breathe amb-slow" cx={x + 130} cy={y + 170} rx="330" ry="280" fill="url(#mk-halo)" />
+
+        {/* Glow, then the mark */}
+        <g transform={transform} fill="#ff7a00" opacity="0.7" filter="url(#mk-glow)" class="amb-breathe">
+            {paths.map((d) => <path d={d} />)}
+        </g>
+        <g transform={transform} fill="url(#mk-fill)" stroke="#ff9a40" stroke-width={2 / scale} stroke-linejoin="round">
+            {paths.map((d) => <path d={d} />)}
+        </g>
+
+        {/* Floor line and reflection */}
+        <rect x="0" y={floor} width="1440" height="1" fill="url(#mk-floor-line)" />
+        <g mask="url(#mk-reflect-mask)">
+            <g transform={`translate(0 ${2 * floor}) scale(1 -1) ${transform}`} fill="#ff7a00">
+                {paths.map((d) => <path d={d} />)}
+            </g>
+        </g>
+    </svg>
+</div>
+
+<style>
+    .mark-backdrop {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+
+
+    /* Ambient motion, very slow; off for reduced motion. */
+    @media (prefers-reduced-motion: no-preference) {
+        .amb-breathe { animation: amb-breathe 6s var(--ease-in-out) infinite alternate; }
+        .amb-slow { animation-duration: 8s; animation-delay: -3s; }
+    }
+
+    @keyframes amb-breathe {
+        from { opacity: 0.6; }
+        to { opacity: 1; }
+    }
+
+    @keyframes amb-float {
+        from { transform: translateY(0); }
+        to { transform: translateY(-7px); }
+    }
+
+    @keyframes amb-spin {
+        to { transform: rotate(360deg); }
+    }
+
+    @keyframes amb-march {
+        to { stroke-dashoffset: -28; }
+    }
+
+    .mark-backdrop::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background:
+            linear-gradient(to top, #050505 0%, transparent 20%),
+            linear-gradient(to right, #050505 0%, #050505 34%, rgb(5 5 5 / 0.6) 55%, transparent 72%);
+    }
+
+    /* Once the copy runs under the art, dim the art to a texture. */
+    @media (max-width: 1180px) {
+        .mark-backdrop::after {
+            background:
+                linear-gradient(to top, #050505 0%, transparent 30%),
+                linear-gradient(to right, #050505 0%, rgb(5 5 5 / 0.85) 40%, rgb(5 5 5 / 0.35) 100%);
+        }
+    }
+</style>

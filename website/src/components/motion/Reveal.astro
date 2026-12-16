@@ -1,0 +1,33 @@
+---
+interface Props {
+    as?: "div" | "section" | "article" | "span";
+    direction?: "up" | "down" | "left" | "right";
+    delay?: number;
+    duration?: number;
+    class?: string;
+    once?: boolean;
+}
+
+const {
+    as: Tag = "div",
+    direction = "up",
+    delay = 0,
+    duration = 700,
+    class: className = "",
+    once = true,
+} = Astro.props;
+
+const style = [
+    `--reveal-delay: ${Math.max(0, delay)}ms`,
+    `--reveal-duration: ${Math.max(0, duration)}ms`,
+].join("; ");
+---
+
+<Tag
+    class:list={["reveal", `reveal--${direction}`, className]}
+    data-reveal
+    data-reveal-once={once ? "true" : "false"}
+    style={style}
+>
+    <slot />
+</Tag>

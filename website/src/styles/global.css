@@ -1,0 +1,254 @@
+@import "tailwindcss";
+@import "@through-the-prompt/design/css/base.css";
+@import "@through-the-prompt/design/css/light.css";
+@import "@through-the-prompt/design/css/dark.css";
+@import "./motion.css";
+
+/* --------------------------------
+   Design tokens
+
+   Values come from the design/ package (Style Dictionary), which emits
+   `--ttp-*` variables: light on :root, dark on :root[data-theme="dark"].
+   The short aliases below are what the page stylesheets use; edit the
+   tokens in design/tokens/, not the values here.
+-------------------------------- */
+
+:root {
+    color-scheme: light;
+
+    /* Theme (switches with data-theme) */
+    --background: var(--ttp-color-background);
+    --surface: var(--ttp-color-surface);
+    --foreground: var(--ttp-color-foreground);
+    --muted: var(--ttp-color-muted);
+    --border: var(--ttp-color-border);
+    --primary: var(--ttp-color-primary);
+    --primary-foreground: var(--ttp-color-primary-foreground);
+    --accent-text: var(--ttp-color-accent-text);
+    --ring: var(--primary);
+
+    /* Ember accents (same in both themes) */
+    --ember: var(--ttp-color-ember-bright);
+    --ember-deep: var(--ttp-color-ember-deep);
+    --counterlight: var(--ttp-color-counterlight-base);
+    --counterlight-deep: var(--ttp-color-counterlight-deep);
+    --ash: var(--ttp-color-ash);
+
+    /* Always-dark panels: the same in both themes. */
+    --panel: var(--ttp-color-panel-base);
+    --panel-foreground: var(--ttp-color-neutral-50);
+    --panel-muted: var(--ttp-color-neutral-400);
+
+    /* Status and identity */
+    --signal-green: var(--ttp-color-signal-green);
+    --logo: var(--ttp-color-brand-logo);
+
+    /* Type roles (design/tokens/base/typography.json). Named --type-* so
+       they never collide with Tailwind's --text-* theme variables. */
+    --type-label: var(--ttp-font-size-label);
+    --type-ui: var(--ttp-font-size-ui);
+    --type-small: var(--ttp-font-size-small);
+    --type-body-sm: var(--ttp-font-size-body-sm);
+    --type-body: var(--ttp-font-size-body);
+    --type-prose: var(--ttp-font-size-prose);
+    --type-lead: var(--ttp-font-size-lead);
+    --type-title: var(--ttp-font-size-title);
+    --type-title-lg: var(--ttp-font-size-title-lg);
+    --type-headline-sm: var(--ttp-font-size-headline-sm);
+    --type-headline: var(--ttp-font-size-headline);
+    --type-headline-lg: var(--ttp-font-size-headline-lg);
+    --type-figure: var(--ttp-font-size-figure);
+    --type-display-sm: var(--ttp-font-size-display-sm);
+    --type-display: var(--ttp-font-size-display);
+    --type-display-xl: var(--ttp-font-size-display-xl);
+
+    --radius: 0.625rem;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+}
+
+/* Tailwind theme: exposes the tokens as utilities (bg-primary, font-mono, ...) */
+@theme inline {
+    --font-display: var(--ttp-font-family-display);
+    --font-sans: var(--ttp-font-family-sans);
+    --font-mono: var(--ttp-font-family-mono);
+
+    --color-brand-orange: var(--ttp-color-brand-orange);
+    --color-brand-blue: var(--ttp-color-brand-blue);
+
+    --color-background: var(--background);
+    --color-surface: var(--surface);
+    --color-foreground: var(--foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted);
+    --color-border: var(--border);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-accent-text: var(--accent-text);
+    --color-ring: var(--ring);
+    --color-ember: var(--ember);
+    --color-ember-deep: var(--ember-deep);
+    --color-counterlight: var(--counterlight);
+    --color-counterlight-deep: var(--counterlight-deep);
+    --color-ash: var(--ash);
+
+    --spacing-page: var(--ttp-spacing-page);
+
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+    --radius-2xl: calc(var(--radius) + 8px);
+    --radius-3xl: calc(var(--radius) + 12px);
+    --radius-4xl: calc(var(--radius) + 16px);
+
+}
+
+/* --------------------------------
+   Base styles
+-------------------------------- */
+
+/* Element defaults live in the base layer, under Tailwind's utilities, so a
+   utility such as text-primary-foreground on a link is never overridden by
+   `a { color: inherit }`. Page stylesheets are unlayered and still win. */
+@layer base {
+    * {
+        box-sizing: border-box;
+    }
+
+    html {
+        background: var(--background);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        html {
+            scroll-behavior: smooth;
+        }
+    }
+
+    body {
+        margin: 0;
+        min-width: 320px;
+        background: var(--background);
+        color: var(--foreground);
+        font-family: var(--font-sans);
+        font-size: var(--type-body);
+        line-height: 1.6;
+        overflow-wrap: break-word;
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+        font-family: var(--font-display);
+        font-weight: 700;
+        line-height: 1.1;
+        letter-spacing: -0.035em;
+        text-wrap: balance;
+    }
+
+    p {
+        text-wrap: pretty;
+    }
+
+    code,
+    pre,
+    kbd,
+    samp {
+        font-family: var(--font-mono);
+    }
+
+    a {
+        color: inherit;
+        text-decoration: none;
+    }
+
+    button,
+    input,
+    textarea,
+    select {
+        font: inherit;
+    }
+
+    ::selection {
+        color: var(--ttp-color-neutral-950);
+        background: var(--color-brand-orange);
+    }
+
+    :focus-visible {
+        /* Ember Ink on paper (4.7:1), Ember Signal on night: always ≥ 3:1. */
+        outline: 2px solid var(--accent-text);
+        outline-offset: 3px;
+    }
+
+    /* Off-screen until focused: the first stop for keyboard users. */
+    .skip-link {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        z-index: 100;
+        padding: 12px 16px;
+        background: var(--foreground);
+        color: var(--background);
+        font-size: var(--type-small);
+        font-weight: 600;
+        transform: translateY(-200%);
+    }
+
+    .skip-link:focus-visible {
+        transform: none;
+    }
+
+    main:focus {
+        outline: none;
+    }
+}
+
+@utility surface-grid {
+    background-image:
+        linear-gradient(to right, color-mix(in oklab, var(--foreground) 6%, transparent) 1px, transparent 1px),
+        linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 6%, transparent) 1px, transparent 1px);
+    background-size: 80px 80px, 80px 80px;
+}
+
+/* Text for assistive technology only. */
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+@utility text-balance-tight {
+    text-wrap: balance;
+}
+
+@layer base {
+    * {
+        border-color: var(--color-border);
+    }
+
+    body {
+        background-color: var(--color-background);
+        color: var(--color-foreground);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+    }
+
+    ::selection {
+        background-color: color-mix(in oklab, var(--primary) 40%, transparent);
+        color: var(--foreground);
+    }
+}

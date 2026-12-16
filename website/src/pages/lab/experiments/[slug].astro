@@ -1,0 +1,176 @@
+---
+import { mdxComponents } from "../../../components/content";
+import { getCollection, render } from "astro:content";
+import {
+    actionLabels,
+    formatDate,
+    getRelated,
+    libraryLinkLabel,
+    statusLabels,
+} from "../../../lib/content";
+import Layout from "../../../layouts/Layout.astro";
+import { pageTitle } from "../../../lib/seo";
+import "../../../styles/experiment.css";
+
+const base = import.meta.env.BASE_URL;
+
+export async function getStaticPaths() {
+    const experiments = await getCollection(
+        "experiments",
+        ({ data }) => !data.draft,
+    );
+
+    return experiments.map((experiment) => ({
+        params: { slug: experiment.id },
+        props: { experiment },
+    }));
+}
+
+const { experiment } = Astro.props;
+const { Content, headings } = await render(experiment);
+const { data } = experiment;
+
+const statusClass = data.status;
+
+const relatedItems = await getRelated(data.related);
+---
+
+<Layout
+    title={pageTitle(`${data.title} — Living Lab`)}
+    description={data.description}
+>
+    <main id="main" tabindex="-1" class="experiment-page">
+        <div class="experiment-topline">
+            <a href={`${base}lab/`} class="experiment-back">
+                <span>←</span> Back to Living Lab
+            </a>
+        </div>
+
+        <header class="experiment-header">
+            <div class="experiment-id">
+                <span>EXPERIMENT</span>
+            </div>
+
+            <div class="experiment-status">
+                <span class={`status-dot ${statusClass}`}></span>
+                {statusLabels[data.status] ?? data.status}
+            </div>
+
+            <h1>
+                {data.title}
+                <span>.</span>
+            </h1>
+            <p class="experiment-description">{data.description}</p>
+
+            <div class="experiment-dates">
+                <div>
+                    <span class="date-label">STARTED</span>
+                    <span>{formatDate(data.startedDate)}</span>
+                </div>
+
+                {data.updatedDate && (
+                    <div>
+                        <span class="date-label">LAST UPDATED</span>
+                        <span>{formatDate(data.updatedDate)}</span>
+                    </div>
+                )}
+
+                {data.completedDate && (
+                    <div>
+                        <span class="date-label">COMPLETED</span>
+                        <span>{formatDate(data.completedDate)}</span>
+                    </div>
+                )}
+            </div>
+        </header>
+
+        <section class="experiment-overview">
+            <div class="overview-panel">
+                <span class="panel-label">EXPERIMENT STATUS</span>
+                <div class="overview-status">
+                    <span class={`status-dot ${statusClass}`}></span>
+                    <span>{statusLabels[data.status] ?? data.status}</span>
+                </div>
+            </div>
+
+            <div class="overview-panel">
+                <span class="panel-label">TOOLS & TECHNOLOGIES</span>
+                <div class="experiment-tools">
+                    {data.tools.map((tool) => (
+                        <span>{tool}</span>
+                    ))}
+                </div>
+            </div>
+
+            <div class="overview-panel">
+                <span class="panel-label">TOPICS</span>
+                <div class="experiment-tools">
+                    {data.topics.map((topic) => (
+                        <span>{topic}</span>
+                    ))}
+                </div>
+            </div>
+        </section>
+
+        <div class="experiment-content-layout">
+            <aside class="experiment-sidebar">
+                <div class="experiment-toc">
+                    <span class="toc-label">IN THIS EXPERIMENT</span>
+
+                    {headings.length > 0 ? (
+                        <nav aria-label="Experiment contents">
+                            {headings
+                                .filter((heading) => heading.depth <= 3)
+                                .map((heading) => (
+                                    <a
+                                        href={`#${heading.slug}`}
+                                        class:list={[
+                                            "experiment-toc-link",
+                                            {
+                                                "experiment-toc-sub":
+                                                    heading.depth === 3,
+                                            },
+                                        ]}
+                                    >
+                                        {heading.text}
+                                    </a>
+                                ))}
+                        </nav>
+                    ) : (
+                        <p>No sections yet.</p>
+                    )}
+                </div>
+            </aside>
+
+            <article class="experiment-content">
+                <div class="experiment-body">
+                    <Content components={mdxComponents} />
+                </div>
+            </article>
+        </div>
+
+        {relatedItems.length > 0 && (
+            <section class="experiment-related">
+                <h2>
+                    Related
+                </h2>
+
+                <div class="experiment-related-grid">
+                    {relatedItems.map((item) => (
+                        <a href={item.href} class="experiment-related-card">
+                            <span>{item.type}</span>
+                            <h3>{item.title}</h3>
+                            <p>{item.description}</p>
+                            <small>{actionLabels[item.type]} <span aria-hidden="true">→</span></small>
+                        </a>
+                    ))}
+                </div>
+            </section>
+        )}
+
+        <footer class="experiment-footer">
+            <a href={`${base}lab/`}>← Back to Living Lab</a>
+            <a href={`${base}explore/`}>{libraryLinkLabel} <span aria-hidden="true">→</span></a>
+        </footer>
+    </main>
+</Layout>

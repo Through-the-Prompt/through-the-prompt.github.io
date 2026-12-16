@@ -1,0 +1,64 @@
+---
+import Layout from "../layouts/Layout.astro";
+import EntryList from "./EntryList.astro";
+import { getStories, type TopicKey } from "../lib/content";
+import "../styles/topic.css";
+
+interface Props {
+    topic: TopicKey;
+    title: string;
+    /** One plain sentence: what is written about here. */
+    intro: string;
+    description: string;
+}
+
+const { topic, title, intro, description } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const stories = await getStories(topic);
+// A backdrop (e.g. <NetworkBackdrop slot="backdrop" />) turns the title into a dark band.
+const band = Astro.slots.has("backdrop");
+---
+
+<Layout title={`${title} — Through the Prompt`} description={description}>
+    <main id="main" tabindex="-1">
+        {band && (
+            <header class="topic-band">
+                <slot name="backdrop" />
+                <div class="topic-band-inner">
+                    <h1>{title}<span class="accent">.</span></h1>
+                    <p class="topic-intro">{intro}</p>
+                </div>
+            </header>
+        )}
+
+        <div class="topic-page">
+        {!band && (
+            <header class="topic-hero">
+                <h1>{title}<span class="accent">.</span></h1>
+                <p class="topic-intro">{intro}</p>
+            </header>
+        )}
+
+        <section class="topic-latest" aria-labelledby="topic-latest-heading">
+            <div class="topic-latest-heading">
+                <h2 id="topic-latest-heading">
+                    {stories.length === 0
+                        ? "No pieces yet"
+                        : stories.length === 1
+                          ? "1 piece"
+                          : `${stories.length} pieces`}
+                </h2>
+                <a class="text-link" href={`${base}explore/`}>
+                    Everything on the site <span aria-hidden="true">→</span>
+                </a>
+            </div>
+            <EntryList items={stories} />
+        </section>
+
+        <p class="topic-lab">
+            We also build things to test these ideas.{" "}
+            <a href={`${base}lab/`}>See the experiments and projects in the Living Lab <span aria-hidden="true">→</span></a>
+        </p>
+        </div>
+    </main>
+</Layout>
