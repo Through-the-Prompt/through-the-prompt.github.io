@@ -1,0 +1,25 @@
+{
+  "name": "@through-the-prompt/design",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Through the Prompt design tokens, built with Style Dictionary",
+  "scripts": {
+    "build": "npm run clean && tsx src/build.ts",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "style-dictionary": "^5.8.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  },
+  "exports": {
+    "./css/*": "./dist/css/*",
+    "./tokens/*": {
+      "types": "./dist/ts/*.d.ts",
+      "default": "./dist/ts/*.js"
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "color": {
+    "background": {
+      "$value": "{color.neutral.950}",
+      "$type": "color"
+    },
+    "surface": {
+      "$value": "{color.neutral.900}",
+      "$type": "color"
+    },
+    "foreground": {
+      "$value": "{color.neutral.50}",
+      "$type": "color"
+    },
+    "muted": {
+      "$value": "{color.neutral.400}",
+      "$type": "color"
+    },
+    "border": {
+      "$value": "{color.neutral.800}",
+      "$type": "color"
+    },
+    "primary": {
+      "$value": "{color.ember.base}",
+      "$type": "color",
+      "$description": "Accent for buttons, highlights and focus rings."
+    },
+    "primary-foreground": {
+      "$value": "{color.neutral.950}",
+      "$type": "color",
+      "$description": "Text on top of primary."
+    },
+    "accent-text": {
+      "$value": "{color.brand.orange}",
+      "$type": "color",
+      "$description": "Ember for text: accent words, numbers, arrows, hover titles. Meets WCAG AA on background and surface."
+    }
+  }
+}

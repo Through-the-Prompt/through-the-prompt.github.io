@@ -1,0 +1,137 @@
+{
+  "font": {
+    "family": {
+      "display": {
+        "$value": [
+          "Archivo",
+          "ui-sans-serif",
+          "system-ui",
+          "sans-serif"
+        ],
+        "$type": "fontFamily"
+      },
+      "sans": {
+        "$value": [
+          "IBM Plex Sans",
+          "ui-sans-serif",
+          "system-ui",
+          "sans-serif"
+        ],
+        "$type": "fontFamily"
+      },
+      "mono": {
+        "$value": [
+          "IBM Plex Mono",
+          "ui-monospace",
+          "SFMono-Regular",
+          "monospace"
+        ],
+        "$type": "fontFamily"
+      }
+    },
+    "weight": {
+      "regular": {
+        "$value": 400,
+        "$type": "fontWeight"
+      },
+      "medium": {
+        "$value": 500,
+        "$type": "fontWeight"
+      },
+      "semibold": {
+        "$value": 600,
+        "$type": "fontWeight"
+      },
+      "bold": {
+        "$value": 700,
+        "$type": "fontWeight"
+      },
+      "extrabold": {
+        "$value": 800,
+        "$type": "fontWeight"
+      }
+    },
+    "size": {
+      "label": {
+        "$value": "11px",
+        "$type": "dimension",
+        "$description": "Mono labels, eyebrows, metadata, diagram annotations. The floor: nothing renders smaller."
+      },
+      "ui": {
+        "$value": "12px",
+        "$type": "dimension",
+        "$description": "Navigation, buttons, compact controls."
+      },
+      "small": {
+        "$value": "14px",
+        "$type": "dimension",
+        "$description": "Secondary text: captions, footer links, notes."
+      },
+      "body-sm": {
+        "$value": "15px",
+        "$type": "dimension",
+        "$description": "Card and list descriptions."
+      },
+      "body": {
+        "$value": "16px",
+        "$type": "dimension",
+        "$description": "Body copy and long-form reading."
+      },
+      "prose": {
+        "$value": "18px",
+        "$type": "dimension",
+        "$description": "Long-form article, video and experiment text."
+      },
+      "lead": {
+        "$value": "clamp(18px, 2vw, 22px)",
+        "$type": "dimension",
+        "$description": "Intros and standfirsts."
+      },
+      "title": {
+        "$value": "24px",
+        "$type": "dimension",
+        "$description": "Card and row titles."
+      },
+      "title-lg": {
+        "$value": "clamp(24px, 2.4vw, 30px)",
+        "$type": "dimension",
+        "$description": "Large card titles, quotes."
+      },
+      "headline-sm": {
+        "$value": "clamp(28px, 4vw, 38px)",
+        "$type": "dimension",
+        "$description": "Sub-section headings inside articles."
+      },
+      "headline": {
+        "$value": "clamp(34px, 5vw, 54px)",
+        "$type": "dimension",
+        "$description": "Section headings."
+      },
+      "headline-lg": {
+        "$value": "clamp(40px, 5.5vw, 68px)",
+        "$type": "dimension",
+        "$description": "Statement headings and feature titles."
+      },
+      "figure": {
+        "$value": "clamp(48px, 5vw, 64px)",
+        "$type": "dimension",
+        "$description": "Decorative figure numbers and diagram words."
+      },
+      "display-sm": {
+        "$value": "clamp(44px, 11vw, 72px)",
+        "$type": "dimension",
+        "$description": "Page titles on small screens."
+      },
+      "display": {
+        "$value": "clamp(56px, 9vw, 112px)",
+        "$type": "dimension",
+        "$description": "Page titles."
+      },
+      "display-xl": {
+        "$value": "clamp(64px, 10vw, 128px)",
+        "$type": "dimension",
+        "$description": "Hub page titles (Explore, About, Lab)."
+      }
+    }
+  }
+}

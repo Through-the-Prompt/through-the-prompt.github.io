@@ -1,0 +1,5 @@
+{
+  "spacing": {
+    "page": { "$value": "2rem", "$type": "dimension" }
+  }
+}

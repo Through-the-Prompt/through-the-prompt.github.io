@@ -1,0 +1,100 @@
+{
+  "color": {
+    "brand": {
+      "orange": {
+        "$value": "#ff7a00",
+        "$type": "color"
+      },
+      "blue": {
+        "$value": "#3b82f6",
+        "$type": "color"
+      },
+      "logo": {
+        "$value": "{color.brand.orange}",
+        "$type": "color",
+        "$description": "The logo mark and the brand-name full stop. The same orange as the rest of the site."
+      }
+    },
+    "neutral": {
+      "0": {
+        "$value": "#ffffff",
+        "$type": "color"
+      },
+      "50": {
+        "$value": "#f5f5f5",
+        "$type": "color"
+      },
+      "200": {
+        "$value": "#dedede",
+        "$type": "color"
+      },
+      "400": {
+        "$value": "#a3a3a3",
+        "$type": "color"
+      },
+      "600": {
+        "$value": "#666666",
+        "$type": "color"
+      },
+      "800": {
+        "$value": "#303030",
+        "$type": "color"
+      },
+      "900": {
+        "$value": "#1a1a1a",
+        "$type": "color"
+      },
+      "950": {
+        "$value": "#080808",
+        "$type": "color"
+      }
+    },
+    "ember": {
+      "base": {
+        "$value": "oklch(0.723 0.190 50.5)",
+        "$type": "color"
+      },
+      "bright": {
+        "$value": "oklch(0.825 0.115 56.4)",
+        "$type": "color"
+      },
+      "deep": {
+        "$value": "oklch(0.570 0.164 44.4)",
+        "$type": "color"
+      },
+      "ink": {
+        "$value": "oklch(0.550 0.160 44)",
+        "$type": "color",
+        "$description": "Ember for text on light grounds; 4.7:1 on neutral.50, 5.2:1 on white (WCAG AA)."
+      }
+    },
+    "counterlight": {
+      "base": {
+        "$value": "oklch(0.622 0.189 259.3)",
+        "$type": "color"
+      },
+      "deep": {
+        "$value": "oklch(0.420 0.150 262)",
+        "$type": "color"
+      }
+    },
+    "ash": {
+      "$value": "oklch(0.439 0.004 60)",
+      "$type": "color"
+    },
+    "panel": {
+      "base": {
+        "$value": "#101114",
+        "$type": "color",
+        "$description": "Always-dark inset panels (code windows, diagrams, video frames) in both themes."
+      }
+    },
+    "signal": {
+      "green": {
+        "$value": "#16a34a",
+        "$type": "color",
+        "$description": "Status: completed / working."
+      }
+    }
+  }
+}
