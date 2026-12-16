@@ -1,6 +1,6 @@
 ---
 title: "Spring AI meets Ollama"
-description: "A Spring Boot service that talks to a local model through Spring AI: configuration, ChatClient, system prompts and streaming answers."
+description: "A Spring Boot service that talks to a local model through Spring AI: configuration, ChatClient, system prompts, streaming answers, and what to do when the model is slow or missing."
 pubDate: 2026-12-16
 topics:
   - artificial-intelligence
@@ -18,29 +18,391 @@ featured: false
 draft: true
 ---
 
-{/* Outline. Replace the notes with the article; keep draft: true until it's ready, and set pubDate on publishing. */}
+import RagArchitecture from "../../components/series/RagArchitecture.astro";
 
-## Goal of this part
-- A Spring Boot service that streams answers from a local model. It doesn't know our documents yet.
+{/* Before publishing: set pubDate and draft: false. Timings were measured on an M1 Pro with 32 GB and Llama 3.1 8B (16 Dec 2026). */}
 
-## Set up
-- Pull the chat model and the embedding model with Ollama (Terminal).
-- New Spring Boot project (start.spring.io): Web, Spring AI Ollama starter. Check current starter and BOM names when writing.
-- application.yml: Ollama base URL, chat model, options (temperature).
+## Where we are
 
-## ChatClient basics
-- Building a ChatClient from the builder; a first prompt.
-- Default system prompt; prompt templates with variables.
-- Reading the response: content vs the full ChatResponse (metadata, token usage).
+In [part 1](../rag-chatbot-local-ai-overview/) we sketched the chatbot and got the machine ready: Java 21, Docker, and Ollama with two models. Now we write the first code: a Spring Boot service that sends a question to the local model and streams the answer back.
 
-## Streaming
-- .stream().content() as a Flux; a REST endpoint that streams (text/event-stream).
-- Try it with curl -N.
-- Why streaming matters more for local models (slower first token).
+It doesn't know our documents yet; that's parts 3 and 4. This part is about the connection everything else builds on.
+
+<RagArchitecture highlight={["spring", "ollama"]} caption="This part: Spring Boot and Spring AI talking to Ollama." />
+
+By the end you'll have:
+
+- a Spring Boot 4.2 project with Spring AI 2.1,
+- a `ChatClient` with a default system prompt,
+- an endpoint that returns a whole answer with its token usage,
+- an endpoint that streams the answer as it's written,
+- sensible behaviour when Ollama is slow, missing a model or not running.
+
+The finished code is in the companion repository under the tag [`part-2`](https://github.com/Through-the-Prompt/local-rag-chatbot/tree/part-2).
+
+## Create the project
+
+Make sure Ollama is running and has the chat model:
+
+<Terminal command="ollama pull llama3.1:8b" />
+
+Then generate the project on [start.spring.io](https://start.spring.io) with these settings:
+
+- **Project:** Maven, **Language:** Java, **Spring Boot:** 4.2.0
+- **Group:** `dev.throughtheprompt`, **Artifact:** `backend`, **Package name:** `dev.throughtheprompt.ragchat`
+- **Java:** 21
+- **Dependencies:** Spring Web, and Ollama (under AI)
+
+Or do the same from the terminal, from the root of the companion repository:
+
+<Terminal
+  title="Generate the project"
+  commands={[
+    "curl -s https://start.spring.io/starter.zip -d type=maven-project -d bootVersion=4.2.0 -d javaVersion=21 -d groupId=dev.throughtheprompt -d artifactId=backend -d name=ragchat -d packageName=dev.throughtheprompt.ragchat -d dependencies=web,spring-ai-ollama -o backend.zip",
+    "unzip backend.zip -d backend && rm backend.zip",
+  ]}
+/>
+
+The interesting part of the generated `pom.xml` is small. Spring Web is now called `spring-boot-starter-webmvc` in Boot 4, and Spring AI comes in through its bill of materials, so every Spring AI module gets the same version:
+
+<CodeBlock title="pom.xml (excerpt)">
+```xml
+<properties>
+    <java.version>21</java.version>
+    <spring-ai.version>2.1.0</spring-ai.version>
+</properties>
+
+<dependencies>
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-webmvc</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>org.springframework.ai</groupId>
+        <artifactId>spring-ai-starter-model-ollama</artifactId>
+    </dependency>
+</dependencies>
+
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-bom</artifactId>
+            <version>${spring-ai.version}</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+```
+</CodeBlock>
+
+We use Spring MVC rather than WebFlux. Streaming works fine in MVC, as we'll see, and most Java teams know it better.
+
+## Point Spring AI at Ollama
+
+Replace the generated `application.properties` with an `application.yaml`:
+
+<CodeBlock title="src/main/resources/application.yaml">
+```yaml
+spring:
+  application:
+    name: ragchat
+
+  ai:
+    ollama:
+      # Where Ollama runs. Override with OLLAMA_BASE_URL.
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        # The chat model. Override with CHAT_MODEL, e.g. llama3.2:3b on 8 GB machines.
+        model: ${CHAT_MODEL:llama3.1:8b}
+        # Lower is more focused and repeatable; we want facts, not creativity.
+        temperature: 0.3
+```
+</CodeBlock>
+
+The `${NAME:default}` syntax reads an environment variable and falls back to the value after the first colon, so `CHAT_MODEL=llama3.2:3b ./mvnw spring-boot:run` switches models without touching the file.
+
+If you've seen other Spring AI tutorials, you may know these settings as `spring.ai.ollama.chat.options.model` and `spring.ai.ollama.chat.options.temperature`. That form still works in Spring AI 2.1, but it's deprecated: the options moved up one level.
+
+A temperature of 0.3 makes answers more focused and more repeatable than Ollama's default of 0.8. For a chatbot that should report what documents say, that's what we want.
+
+## One ChatClient for the app
+
+Spring AI's `ChatClient` is the fluent API we'll use for every model call. The Ollama starter auto-configures a `ChatClient.Builder` for the chat model. We turn it into one shared `ChatClient` with the defaults every request needs:
+
+<CodeBlock title="chat/ChatConfig.java">
+```java
+package dev.throughtheprompt.ragchat.chat;
+
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+class ChatConfig {
+
+    @Bean
+    ChatClient chatClient(ChatClient.Builder builder) {
+        return builder
+                .defaultSystem("""
+                        You are a helpful assistant for software engineers.
+                        Answer clearly and concisely. If you don't know something, say so.
+                        """)
+                .build();
+    }
+}
+```
+</CodeBlock>
+
+The **system prompt** is sent before every user message and sets the rules for the conversation. This one is deliberately plain. In part 4 it becomes the instruction to answer only from the retrieved documents, and it's also where the advisors for retrieval and memory will attach.
+
+## A first answer
+
+Now a controller. The first endpoint waits for the whole answer and returns it with the model's name and the token count:
+
+<CodeBlock title="chat/ChatController.java (first endpoint)">
+```java
+@RestController
+@RequestMapping("/api")
+class ChatController {
+
+    private final ChatClient chatClient;
+
+    ChatController(ChatClient chatClient) {
+        this.chatClient = chatClient;
+    }
+
+    record ChatRequest(String question) {}
+
+    record ChatAnswer(String answer, String model, Integer promptTokens, Integer completionTokens) {}
+
+    @PostMapping("/chat")
+    ChatAnswer chat(@RequestBody ChatRequest request) {
+        ChatResponse response = chatClient.prompt()
+                .user(requireQuestion(request))
+                .call()
+                .chatResponse();
+
+        Usage usage = response.getMetadata().getUsage();
+        return new ChatAnswer(
+                response.getResult().getOutput().getText(),
+                response.getMetadata().getModel(),
+                usage.getPromptTokens(),
+                usage.getCompletionTokens());
+    }
+
+    private static String requireQuestion(ChatRequest request) {
+        if (request == null || request.question() == null || request.question().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "question is required");
+        }
+        return request.question();
+    }
+}
+```
+</CodeBlock>
+
+`prompt()` starts a request, `user()` adds the question, `call()` sends it and waits. From there, `.content()` would give just the text. We ask for the full `ChatResponse` instead, because its metadata holds the token usage. Tokens are what fill a model's context window, and that will matter once we add documents and chat history to every prompt.
+
+Start the application and ask it something:
+
+<Terminal
+  title="Run it"
+  commands={[
+    "cd backend",
+    "./mvnw spring-boot:run",
+  ]}
+/>
+
+<CodeBlock title="Ask a question">
+```bash
+curl http://localhost:8080/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{"question": "What is a vector database, in two sentences?"}'
+```
+</CodeBlock>
+
+<CodeBlock title="Response">
+```json
+{
+  "answer": "A vector database is a type of database that stores and indexes data as dense vectors, allowing for efficient similarity searches and nearest neighbor queries. This is particularly useful for applications involving natural language processing, computer vision, and recommendation systems, where semantic similarity between data points is crucial.",
+  "model": "llama3.1:8b",
+  "promptTokens": 51,
+  "completionTokens": 55
+}
+```
+</CodeBlock>
+
+The 51 prompt tokens are the system prompt plus the question. Remember that number: in part 4 it will grow by every retrieved chunk.
+
+## Stream the answer
+
+On an M1 Pro with 32 GB, that answer took about 2.5 seconds once the model was loaded. That's fine for two sentences, but a longer answer, a slower machine or a bigger model quickly turns it into ten or twenty seconds of nothing.
+
+Streaming fixes how that feels. The model produces text a piece at a time anyway, so we pass each piece on as soon as it exists. On the same machine, the first words arrived after about 0.1 seconds, and the whole answer still finished in about 2.5.
+
+The streaming endpoint is the same chain, with `stream()` instead of `call()`:
+
+<CodeBlock title="chat/ChatController.java (streaming)">
+```java
+/** A streamed piece of the answer. */
+record Token(String text) {}
+
+@PostMapping(path = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+Flux<Token> stream(@RequestBody ChatRequest request) {
+    return chatClient.prompt()
+            .user(requireQuestion(request))
+            .stream()
+            .content()
+            .map(Token::new);
+}
+```
+</CodeBlock>
+
+`stream().content()` returns a Reactor `Flux<String>`: a stream of text pieces. Spring MVC handles a `Flux` return value without WebFlux. With `text/event-stream` as the content type, it sends every element as a **server-sent event** (SSE) and flushes it right away. Reactor comes along with Spring AI, so there's nothing to add.
+
+Use `curl -N` to see the pieces arrive. `-N` turns off curl's buffering:
+
+<CodeBlock title="Stream a question">
+```bash
+curl -N http://localhost:8080/api/chat/stream \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Name three uses of embeddings, one line each."}'
+```
+</CodeBlock>
+
+<CodeBlock title="Response (first events)">
+```text
+data: {"text":"Here"}
+
+data: {"text":" are"}
+
+data: {"text":" three"}
+
+data: {"text":" uses"}
+
+data: {"text":" of"}
+
+data: {"text":" embeddings"}
+```
+</CodeBlock>
+
+Each piece is wrapped in a small JSON object rather than sent as plain text. A plain-text stream would work: SSE carries spaces and newlines correctly, as long as the client follows the spec. But a model often emits newlines inside a piece, which SSE then spreads over several `data:` lines, and that makes streams harder to read and easier to mishandle. JSON keeps every piece on one line, and it leaves room for more fields. In part 6 this home-made format makes way for AG-UI's events, which carry the sources and errors next to the text.
+
+## Prompt templates
+
+Prompts often have a fixed shape with a few variables. `ChatClient` fills them in for you:
+
+<CodeBlock title="chat/ChatController.java (template)">
+```java
+@GetMapping("/explain")
+String explain(@RequestParam String topic) {
+    return chatClient.prompt()
+            .user(u -> u.text("Explain {topic} to a Java developer in three sentences.")
+                    .param("topic", topic))
+            .call()
+            .content();
+}
+```
+</CodeBlock>
+
+<Terminal command={'curl -G http://localhost:8080/api/explain --data-urlencode "topic=server-sent events"'} />
+
+The `{topic}` placeholder is replaced before the prompt is sent. In part 4 the same mechanism inserts the retrieved documents into the prompt.
 
 ## What can go wrong
-- Ollama not running / model not pulled: the error you'll see and the fix.
-- Timeouts on first load (model warm-up).
 
-## End state
-- Tag part-2: a streaming chat endpoint.
+Local models fail in different ways from hosted APIs. These are the three you're most likely to hit, and what we do about each.
+
+### The first request is slow
+
+The very first request after starting Ollama took **31 seconds** on the same machine, instead of 2.5. Most of that is Ollama loading about 5 GB of model weights into memory. After that, Ollama keeps the model loaded for five minutes by default, so you only pay the cost again after a quiet spell.
+
+For development, that's fine once you know it. If it gets in the way, raise how long the model stays loaded with `spring.ai.ollama.chat.keep-alive` (for example `30m`), or send a small warm-up request when the application starts.
+
+### The model isn't pulled
+
+With a model name Ollama doesn't have, the call fails at once, and the log shows Ollama's answer:
+
+<CodeBlock title="Log">
+```text
+NonTransientAiException: HTTP 404 - {"error":"model 'no-such-model' not found"}
+```
+</CodeBlock>
+
+The fix is `ollama pull` with the right name. `ollama list` shows the exact names you have, tag included. Spring AI can also pull missing models at startup with `spring.ai.ollama.init.pull-model-strategy: when_missing`. That's handy on a fresh machine, but it turns a typo into a 5 GB download, so we leave it off.
+
+### Ollama isn't running
+
+This one is easy to miss. With Ollama stopped, a request didn't fail: it hung for minutes. Spring AI **retries** failed model calls, by default up to 10 times, waiting 2 seconds and then five times longer before each next attempt. That's sensible for a hosted API with a brief outage. Locally, a failed connection almost always means Ollama isn't running, and no amount of waiting fixes that.
+
+So we fail within seconds instead:
+
+<CodeBlock title="application.yaml (added under spring.ai)">
+```yaml
+    retry:
+      max-attempts: 3
+      backoff:
+        initial-interval: 1s
+        multiplier: 2
+        max-interval: 4s
+```
+</CodeBlock>
+
+With these settings, the same request fails after about 8 seconds.
+
+Both failures still reached the caller as a bare `500 Internal Server Error`. A small `@RestControllerAdvice` turns them into errors that say what to do:
+
+<CodeBlock title="chat/ModelErrors.java">
+```java
+@RestControllerAdvice
+class ModelErrors {
+
+    /** Ollama isn't running, or isn't where spring.ai.ollama.base-url says. */
+    @ExceptionHandler(ResourceAccessException.class)
+    ProblemDetail ollamaUnreachable(ResourceAccessException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+                "Can't reach Ollama. Is it running? Start the app, or run: ollama serve");
+    }
+
+    /** Ollama answered with an error, such as a model that isn't pulled. */
+    @ExceptionHandler(NonTransientAiException.class)
+    ProblemDetail modelError(NonTransientAiException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY,
+                "The model call failed: " + e.getMessage());
+    }
+}
+```
+</CodeBlock>
+
+<CodeBlock title="Response with Ollama stopped">
+```json
+{
+  "detail": "Can't reach Ollama. Is it running? Start the app, or run: ollama serve",
+  "status": 503,
+  "title": "Service Unavailable"
+}
+```
+</CodeBlock>
+
+One more setting guards the streaming endpoint. A streamed response is an asynchronous request in Spring MVC, and the server may end those after its own default timeout; Tomcat's is 30 seconds. A long answer from a slow model can take longer, so we allow two minutes:
+
+<CodeBlock title="application.yaml (added under spring)">
+```yaml
+  mvc:
+    async:
+      request-timeout: 2m
+```
+</CodeBlock>
+
+## Where we are now
+
+We have a Spring Boot service that:
+
+- talks to a local model through one configured `ChatClient`,
+- returns whole answers with their token usage,
+- streams answers as server-sent events,
+- fills prompt templates,
+- fails fast, and clearly, when Ollama isn't there.
+
+What it can't do yet is answer from *our* documents. Ask it about something on this site and it will either say it doesn't know or, more likely, make something up that sounds right. Fixing that starts in part 3: we'll split the site's articles into chunks, turn them into embeddings and store them in pgvector.
