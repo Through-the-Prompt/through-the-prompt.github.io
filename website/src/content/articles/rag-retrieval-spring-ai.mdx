@@ -1,6 +1,6 @@
 ---
 title: "Grounded answers: retrieval-augmented generation with Spring AI"
-description: "Connecting retrieval to the chat: Spring AI's RAG advisors, prompts that admit what they don't know, tuning retrieval, and returning sources."
+description: "Connecting retrieval to the chat: Spring AI's RetrievalAugmentationAdvisor, a prompt that cites its sources and admits what it doesn't know, a similarity threshold chosen from measurements, and sources returned with every answer."
 pubDate: 2026-12-16
 topics:
   - artificial-intelligence
@@ -17,30 +17,379 @@ featured: false
 draft: true
 ---
 
-{/* Outline. Replace the notes with the article; keep draft: true until it's ready, and set pubDate on publishing. */}
+{/* Before publishing: set pubDate and draft: false. Results measured with Llama 3.1 8B and nomic-embed-text on an M1 Pro with 32 GB, 16 Dec 2026. */}
 
-## Goal of this part
-- Answers grounded in the documents, with the sources they came from.
+## Where we are
 
-## The quick start: QuestionAnswerAdvisor
-- One advisor on the ChatClient; what it does to the prompt (show the final prompt).
+After [part 3](../rag-ingestion-spring-ai-pgvector/), the site's articles sit in pgvector as 25 chunks, and a search endpoint finds the passages that match a question. The chat endpoint from [part 2](../spring-ai-ollama/) still answers without them.
 
-## More control: RetrievalAugmentationAdvisor
-- VectorStoreDocumentRetriever: topK, similarity threshold, metadata filters.
-- Query transformers: rewriting follow-ups and vague questions.
-- Query augmenter: the context template, and allowing an empty context.
-- Check current class and method names when writing.
+This part connects the two. For every question we retrieve the best chunks, put them in the prompt, and tell the model to answer only from them, cite them, and say so when they don't cover the question. The answer comes back with its sources.
 
-## A prompt that says "I don't know"
-- System prompt (Prompt component): answer only from context, cite sources, say when the context doesn't cover it.
-- Before/after example with a question the documents don't answer.
+The highlighted boxes are what this part works on: the whole backend, together.
 
-## Returning sources
-- Reading the retrieved documents from the response context; mapping metadata to {title, url}.
-- API shape: streamed answer + list of sources.
+```mermaid
+flowchart TB
+    angular["<b>Angular</b><br/><small>Chat interface, AG-UI client</small>"]
+    spring["<b>Spring Boot + Spring AI</b><br/><small>Ingestion, retrieval, chat memory</small>"]
+    ollama["<b>Ollama</b><br/><small>Chat model and embedding model</small>"]
+    postgres["<b>PostgreSQL + pgvector</b><br/><small>Chunks and their embeddings</small>"]
 
-## Tuning by example
-- A question that fails; diagnose (retrieval or generation?); fix (chunking, topK, threshold, query rewrite).
+    angular <-->|AG-UI over SSE| spring
+    spring <-->|HTTP| ollama
+    spring <-->|JDBC| postgres
 
-## End state
-- Tag part-4: grounded answers with citations over REST.
+    classDef on stroke-width:2px
+    class spring,ollama,postgres on
+```
+
+By the end you'll have:
+
+- a `RetrievalAugmentationAdvisor` that adds the right chunks to every question,
+- a prompt that makes the model cite its sources and admit what it doesn't know,
+- a similarity threshold chosen from measurements rather than guessed,
+- an `/api/ask` endpoint that returns the answer with its sources, and a streaming version.
+
+The finished code is in the companion repository under the tag [`part-4`](https://github.com/Through-the-Prompt/local-rag-chatbot/tree/part-4).
+
+## The problem, in one question
+
+Ask part 2's plain chat endpoint something only this site's documents know:
+
+<CodeBlock title="POST /api/chat: How do I load a model in LM Studio under a fixed name?">
+```text
+In LM Studio, you can load a model under a fixed name using the `model.load()` method.
+Here's an example:
+
+const model = lm.loadModel('path/to/model.onnx');
+model.load('fixed_name');
+```
+</CodeBlock>
+
+It sounds confident, and none of it is real. The model has never seen LM Studio's command line, so it made up an API that looks plausible. By the end of this part, the same question gets this:
+
+<CodeBlock title="POST /api/ask: the same question">
+```text
+To load a model in LM Studio under a fixed name, use the following command:
+
+lms load llama-3.1-8b --identifier="local-model"
+
+[1]
+```
+</CodeBlock>
+
+Source [1] is the section "Use it from the command line" of the LM Studio Lab post, and the command is exactly what it says.
+
+## The RAG advisor
+
+Spring AI's RAG building blocks live in their own module:
+
+<CodeBlock title="pom.xml (added)">
+```xml
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-rag</artifactId>
+</dependency>
+```
+</CodeBlock>
+
+The piece we need is `RetrievalAugmentationAdvisor`. An **advisor** wraps a `ChatClient` call: it can change the request before it goes to the model and look at the response after. This one does three things on the way in:
+
+1. **Retrieve:** search the vector store for chunks that match the question.
+2. **Augment:** rewrite the user message into a prompt that contains those chunks.
+3. **Pass it on** to the model, and put the retrieved chunks in the response's context, so we can return them as sources.
+
+It's built from smaller parts, each of which you can replace:
+
+<CodeBlock title="rag/RagConfig.java">
+```java
+@Bean
+RetrievalAugmentationAdvisor ragAdvisor(
+        VectorStore vectorStore,
+        @Value("${ragchat.rag.top-k}") int topK,
+        @Value("${ragchat.rag.similarity-threshold}") double similarityThreshold) {
+
+    return RetrievalAugmentationAdvisor.builder()
+            .documentRetriever(VectorStoreDocumentRetriever.builder()
+                    .vectorStore(vectorStore)
+                    .topK(topK)
+                    .similarityThreshold(similarityThreshold)
+                    .build())
+            .queryAugmenter(ContextualQueryAugmenter.builder()
+                    .promptTemplate(ANSWER_PROMPT)
+                    .emptyContextPromptTemplate(NOTHING_FOUND_PROMPT)
+                    .allowEmptyContext(false)
+                    .documentFormatter(RagConfig::numbered)
+                    .build())
+            .build();
+}
+```
+</CodeBlock>
+
+The **retriever** decides which chunks go in, and the **augmenter** decides how they're presented to the model. The advisor also accepts query transformers, which rewrite the question before searching; we'll need one in part 5, for follow-up questions.
+
+We add the advisor per request rather than to every call, so part 2's `/api/chat` keeps answering without documents. That's handy for comparisons like the one above.
+
+## How many chunks, and how similar?
+
+The retriever has two settings, and both deserve numbers instead of guesses. So we wrote down 16 test questions: 10 that the documents answer, each with the section that should answer it, and 6 that they don't cover. Then we ran each through part 3's search endpoint. The test set is in the repository as `eval/questions.tsv`.
+
+<CodeBlock title="Best score per question, and where the expected section ranked">
+```text
+Answerable                                               expected section   rank
+How do I use Ollama from code written for OpenAI?            0.790            1
+What makes something an AI agent?                            0.820            1
+How do I load a model in LM Studio under a fixed name?       0.738            1
+How much memory do I need to run a 13B model?                0.507            2
+Which port does LM Studio's server listen on?                0.634            3
+How do I install Ollama on Linux?                            0.753            1
+Can I run LM Studio on an Intel Mac?                         0.778            1
+How do I point LangChain at a local model?                   0.607            3
+How do I stop a model that Ollama has loaded?                0.669            2
+Should I use Ollama or LM Studio?                            0.813            1
+
+Not covered                                                  best score
+How do I bake sourdough bread?                               0.446
+What is the capital of Australia?                            0.401
+How do I configure Kafka consumer groups?                    0.438
+What is the best GPU for gaming?                             0.386
+How do I write a unit test in JUnit?                         0.415
+Who won the 2022 World Cup?                                  0.375
+```
+</CodeBlock>
+
+**Top K.** Every expected section ranked third or better, so four chunks per question catch all of them, with one to spare. More chunks would make the prompt longer without helping here.
+
+**Similarity threshold.** Every answerable question's real answer scored 0.507 or higher, and every off-topic question's best match scored 0.446 or lower. A threshold anywhere in that gap keeps the first group and drops the second. The round number 0.5 is in the gap, but only just: the memory question's answer scores 0.507. We took 0.47, closer to the middle:
+
+<CodeBlock title="application.yaml (added)">
+```yaml
+ragchat:
+  rag:
+    # How many chunks to put in the prompt for each question.
+    top-k: 4
+    # Measured on 16 test questions: answerable ones scored 0.507 and up,
+    # off-topic ones 0.446 at most. 0.47 sits in that gap.
+    similarity-threshold: 0.47
+```
+</CodeBlock>
+
+Be honest about what that number is: a good fit for three documents and sixteen questions. Add documents, change the embedding model or the chunk size, and measure again. Part 8 turns this check into a test that runs whenever something changes.
+
+## A prompt that cites, and admits what it doesn't know
+
+The augmenter's default prompt is reasonable: it tells the model to answer from the context and to say it doesn't know otherwise. We want one more thing, citations, so we write our own:
+
+<CodeBlock title="rag/RagConfig.java (the prompt)">
+```java
+static final PromptTemplate ANSWER_PROMPT = new PromptTemplate("""
+        Answer the question using only the numbered sources below.
+
+        Rules:
+        - Use only facts from the sources. Don't add anything from your own knowledge.
+        - After each fact, cite its source number in square brackets, like [1] or [2][3].
+        - If the sources don't answer the question, say "The documents don't cover that."
+          and stop. Don't guess.
+        - Keep the answer short and practical. Show commands or code when the sources do.
+
+        Sources:
+        {context}
+
+        Question: {query}
+        """);
+```
+</CodeBlock>
+
+Each rule targets a specific failure:
+
+- **"Only facts from the sources"** stops the model from mixing in what it half-remembers, as it did with LM Studio above.
+- **Citations as [n]** let a reader check every claim, and let us tell which sources were used.
+- **A fixed sentence for "not covered"** is easy to spot in code and in tests, and the "don't guess" makes it acceptable to the model to give up.
+- **"Show commands or code"** matters for this site, where the answer is often a command.
+
+For the numbers to mean anything, the model must see them. A `documentFormatter` numbers the chunks in the order the retriever returned them, which is also the order of the sources we send back:
+
+<CodeBlock title="rag/RagConfig.java (the formatter)">
+```java
+static String numbered(List<Document> documents) {
+    return IntStream.range(0, documents.size())
+            .mapToObj(i -> "[" + (i + 1) + "] " + documents.get(i).getText())
+            .collect(Collectors.joining("\n\n"));
+}
+```
+</CodeBlock>
+
+Because part 3 put the document title and section above every chunk, the model sees, for example, `[3] Running AI locally with LM Studio › LM Studio speaks OpenAI`, followed by the text.
+
+### When nothing is found
+
+If no chunk reaches the threshold, there's no context, and with `allowEmptyContext(false)` the augmenter sends a different prompt instead:
+
+<CodeBlock title="rag/RagConfig.java (nothing found)">
+```java
+static final PromptTemplate NOTHING_FOUND_PROMPT = new PromptTemplate("""
+        The user asked a question that the documents you can search don't cover.
+        Tell them that in one short sentence, and suggest asking about running
+        AI models locally, Ollama, LM Studio or AI agents instead.
+        Don't answer the question itself.
+        """);
+```
+</CodeBlock>
+
+One trap: this template **replaces** the question and is rendered without variables. A first version started with "The user asked: `{query}`", and every off-topic question failed with:
+
+<CodeBlock title="Log">
+```text
+java.lang.IllegalStateException: Not all variables were replaced in the template.
+Missing variable names are: [query].
+```
+</CodeBlock>
+
+So the model never sees the off-topic question at all. That's fine: all it has to do is say it can't help, and suggest what it can help with.
+
+## The ask endpoint
+
+`/api/ask` is part 2's chat endpoint with the advisor added, and `chatClientResponse()` instead of `chatResponse()`, because we need the advisor's context, not just the model's answer:
+
+<CodeBlock title="rag/AskController.java (excerpt)">
+```java
+record Source(int n, String title, String section, String url, double score, boolean cited) {}
+
+record Answer(String answer, List<Source> sources, Integer promptTokens) {}
+
+@PostMapping("/ask")
+Answer ask(@RequestBody AskRequest request) {
+    ChatClientResponse response = chatClient.prompt()
+            .advisors(ragAdvisor)
+            .user(requireQuestion(request))
+            .call()
+            .chatClientResponse();
+
+    var chatResponse = response.chatResponse();
+    String text = chatResponse.getResult().getOutput().getText();
+    return new Answer(
+            text,
+            markCited(sources(response), text),
+            chatResponse.getMetadata().getUsage().getPromptTokens());
+}
+```
+</CodeBlock>
+
+The retrieved chunks are in the response's context under `RetrievalAugmentationAdvisor.DOCUMENT_CONTEXT`. `sources()` turns each into a `Source` with its number, title, section, URL and score. `markCited()` then looks for `[n]` in the answer and marks the sources that were actually used:
+
+<CodeBlock title="rag/AskController.java (excerpt)">
+```java
+private static final Pattern CITATION = Pattern.compile("\\[(\\d+)]");
+
+static List<Source> markCited(List<Source> sources, String answer) {
+    Set<Integer> cited = CITATION.matcher(answer == null ? "" : answer).results()
+            .map(m -> Integer.parseInt(m.group(1)))
+            .collect(Collectors.toSet());
+    return sources.stream()
+            .map(s -> new Source(s.n(), s.title(), s.section(), s.url(), s.score(), cited.contains(s.n())))
+            .toList();
+}
+```
+</CodeBlock>
+
+That distinction matters: four chunks are always retrieved, but often only one or two are used. A UI should show the cited ones, and maybe the rest under "also searched".
+
+<CodeBlock title="Ask a question">
+```bash
+curl http://localhost:8080/api/ask \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Which port does LM Studio'\''s server listen on?"}'
+```
+</CodeBlock>
+
+<CodeBlock title="Response (URLs shortened)">
+```json
+{
+  "answer": "According to [3], the local server listens on `http://localhost:1234`.",
+  "sources": [
+    { "n": 1, "title": "Running AI locally with LM Studio", "section": "Without the desktop app", "url": ".../running-ai-locally-with-lm-studio/", "score": 0.662, "cited": false },
+    { "n": 2, "title": "Running AI locally with LM Studio", "section": "Where the drop-in stops", "url": ".../running-ai-locally-with-lm-studio/", "score": 0.635, "cited": false },
+    { "n": 3, "title": "Running AI locally with LM Studio", "section": "LM Studio speaks OpenAI", "url": ".../running-ai-locally-with-lm-studio/", "score": 0.634, "cited": true },
+    { "n": 4, "title": "Running AI locally with LM Studio", "section": "Install LM Studio", "url": ".../running-ai-locally-with-lm-studio/", "score": 0.632, "cited": false }
+  ],
+  "promptTokens": 900
+}
+```
+</CodeBlock>
+
+The answer came from the third-ranked chunk, not the first. That's why we hand the model four chunks rather than only the best one.
+
+Note the prompt size: 900 tokens, against 51 for a plain question in part 2. Four chunks plus instructions is most of that. Part 5 adds chat history on top, which is when the size of the model's context window starts to matter.
+
+## Streaming, with sources first
+
+The streaming version sends two kinds of server-sent events: `sources`, once, and then `token` for each piece of text. A UI can show the sources while the answer is still being written.
+
+<CodeBlock title="rag/AskController.java (excerpt)">
+```java
+@PostMapping(path = "/ask/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+Flux<ServerSentEvent<?>> askStream(@RequestBody AskRequest request) {
+    AtomicBoolean sourcesSent = new AtomicBoolean(false);
+    return chatClient.prompt()
+            .advisors(ragAdvisor)
+            .user(requireQuestion(request))
+            .stream()
+            .chatClientResponse()
+            .concatMap(response -> {
+                Flux<ServerSentEvent<?>> events = Flux.empty();
+                if (sourcesSent.compareAndSet(false, true)) {
+                    events = Flux.just(ServerSentEvent.builder(sources(response)).event("sources").build());
+                }
+                String text = response.chatResponse() == null || response.chatResponse().getResult() == null
+                        ? null : response.chatResponse().getResult().getOutput().getText();
+                if (text != null && !text.isEmpty()) {
+                    events = events.concatWith(Flux.just(ServerSentEvent.builder(new Token(text)).event("token").build()));
+                }
+                return events;
+            });
+}
+```
+</CodeBlock>
+
+<CodeBlock title="The stream (shortened)">
+```text
+event:sources
+data: [{"n":1,"title":"Running AI locally with LM Studio","section":"Without the desktop app", ...}, ...]
+
+event:token
+data: {"text":"According"}
+
+event:token
+data: {"text":" to"}
+...
+```
+</CodeBlock>
+
+Two limits to know about. The sources arrive together with the first token, not before it: Spring AI hands over the retrieved documents with the first piece of the answer. On a warm model that was about 0.3 seconds, and the full answer took under two. And in the stream every source says `cited: false`, because citations aren't known until the answer is complete. The client marks them as the `[n]` references come in. Part 6 replaces this home-made event format with AG-UI's.
+
+## How well does it work?
+
+All 16 test questions through `/api/ask`:
+
+- **10 answerable questions:** all answered, all with citations. Nine cite the section we expected. The tenth, "How do I point LangChain at a local model?", cites the LM Studio post's LangChain example instead of the Ollama post's. Both posts have one, so that's fine.
+- **6 off-topic questions:** all declined, without sources. They're also cheap: with no chunks, the prompt is 92 tokens.
+
+One more case is harder than either group: a question close enough to the documents to pass the threshold, but not answered by them. "How do I fine-tune a model with Ollama?" retrieves four Ollama chunks scoring around 0.7. The model read them, found nothing about fine-tuning, and answered: "The documents don't cover that." That's the prompt rule doing its job; the threshold alone couldn't have caught it.
+
+It's not perfect, and you'll see the rough edges:
+
+- **Citation style varies.** Sometimes `[n]` follows each fact, sometimes there's one `[1]` at the end, sometimes "According to [3]". The rules ask for the first; an 8B model follows them loosely.
+- **The prompt leaks into answers now and then.** One answer opened with "To answer the question, I'll use the facts from the sources."
+- **Speed.** Without streaming, answers took between 2 and 9 seconds, mostly depending on their length. Longer answers with code took longest, which is why the chat UI will stream.
+
+## What can go wrong
+
+- **A threshold that's too high** silently drops real answers, and the model then says the documents don't cover something they do. If that happens, check `/api/search` for the question: if the right chunk is there with a score just under the threshold, the threshold is the problem.
+- **A threshold that's too low** lets in unrelated chunks. The prompt usually saves you, as with the fine-tuning question, but it costs tokens and invites the model to stretch.
+- **The model ignores the rules.** Smaller models follow instructions less reliably. If answers start adding facts from nowhere, try a lower temperature, shorter rules, or a bigger model.
+- **Too much context.** Every chunk and, from part 5, every earlier message makes the prompt longer. A local model has a limited context window, and Ollama sets its own default. Part 5 measures and manages this.
+
+## Where we are now
+
+The backend now answers from the documents: it retrieves up to four chunks above a measured threshold, tells the model to answer from them with citations, admits when they don't cover a question, and returns the sources with every answer.
+
+But every question still stands alone. Ask "And how do I do that with LM Studio?" after a question about Ollama, and the search has no idea what "that" is. In part 5 we add conversation memory, and make follow-up questions find the right chunks.
