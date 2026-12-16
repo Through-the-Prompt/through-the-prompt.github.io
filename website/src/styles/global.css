@@ -71,9 +71,10 @@
 
 /* Tailwind theme: exposes the tokens as utilities (bg-primary, font-mono, ...) */
 @theme inline {
-    --font-display: var(--ttp-font-family-display);
-    --font-sans: var(--ttp-font-family-sans);
-    --font-mono: var(--ttp-font-family-mono);
+    /* Self-hosted fonts (astro.config.mjs), with the token stacks behind them. */
+    --font-display: var(--font-archivo, var(--ttp-font-family-display));
+    --font-sans: var(--font-plex-sans, var(--ttp-font-family-sans));
+    --font-mono: var(--font-plex-mono, var(--ttp-font-family-mono));
 
     --color-brand-orange: var(--ttp-color-brand-orange);
     --color-brand-blue: var(--ttp-color-brand-blue);

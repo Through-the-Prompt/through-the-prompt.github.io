@@ -1,4 +1,5 @@
 ---
+import { Font } from "astro:assets";
 import "../styles/global.css";
 import Header from "../components/layout/Header.astro";
 import Footer from "../components/layout/Footer.astro";
@@ -92,13 +93,11 @@ const json = (value: object) => JSON.stringify(value).replace(/</g, "\\u003c");
             <script type="application/ld+json" set:html={json(item)} />
         ))}
 
-        <!-- Fonts -->
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
-            rel="stylesheet"
-        />
+        <!-- Fonts, self-hosted (see astro.config.mjs). Preload only what the
+             first screen needs: the display face and body text. -->
+        <Font cssVariable="--font-archivo" preload={[{ weight: "800" }]} />
+        <Font cssVariable="--font-plex-sans" preload={[{ weight: "400" }]} />
+        <Font cssVariable="--font-plex-mono" />
 
         <!-- Theme initialization: runs before the page is painted -->
         <script is:inline>
