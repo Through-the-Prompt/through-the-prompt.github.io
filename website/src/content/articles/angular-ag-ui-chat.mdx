@@ -1,7 +1,7 @@
 ---
 title: "The Angular chat: an AG-UI client with signals"
-description: "Building the chat interface in Angular: connecting with the AG-UI client, streaming text with signals, a sources panel, tool calls, and stop and error states."
-pubDate: 2026-12-16
+description: "The chatbot in the browser: an Angular app on the official AG-UI client, with the conversation as signals, answers that stream in as Markdown, clickable sources, a stop button, and a screen reader that hears the answer, not every token."
+pubDate: 2026-12-17
 topics:
   - artificial-intelligence
   - engineering
@@ -18,27 +18,404 @@ featured: false
 draft: true
 ---
 
-{/* Outline. Replace the notes with the article; keep draft: true until it's ready, and set pubDate on publishing. */}
+{/* Before publishing: set pubDate and draft: false. Built and tested 17 Dec 2026 with Angular 22.3.2, @ag-ui/client 1.0.5, Llama 3.1 8B and nomic-embed-text on an M1 Pro with 32 GB. */}
 
-## Goal of this part
-- The complete chatbot, end to end, in the browser.
+## Where we are
 
-## Set up
-- New Angular app (standalone components, signals); the AG-UI TypeScript client package. Check current package names and Angular version when writing.
-- Dev proxy to the Spring backend (CORS vs proxy).
+After [part 6](../ag-ui-spring-boot/), the backend is an AG-UI agent. It streams a run as events: progress, the sources it found, the answer as it's written, the cited sources at the end, and a readable error when something fails. The only thing talking to it so far is a small Node script.
 
-## Connecting
-- A ChatService wrapping the AG-UI client: send a message, subscribe to events.
-- Mapping events to signals: messages, streaming text, sources, status.
+This part puts a real interface on it: an Angular app that turns those events into a chat. By the end, the whole chatbot runs on your machine, in the browser.
 
-## The UI
-- Message list rendering streamed text as it arrives; Markdown rendering (and sanitising it).
-- Sources panel from state events, linking to the cited documents.
-- Tool calls shown as they happen.
-- Stop button (abort the run), loading and error states, retry.
+```mermaid
+flowchart TB
+    angular["<b>Angular</b><br/><small>Chat interface, AG-UI client</small>"]
+    spring["<b>Spring Boot + Spring AI</b><br/><small>Ingestion, retrieval, chat memory, AG-UI agent</small>"]
+    ollama["<b>Ollama</b><br/><small>Chat model and embedding model</small>"]
+    postgres["<b>PostgreSQL + pgvector</b><br/><small>Chunks, embeddings and conversations</small>"]
 
-## Accessibility and polish
-- aria-live for streamed answers (without announcing every token), focus handling, keyboard submit.
+    angular <-->|AG-UI over SSE| spring
+    spring <-->|HTTP| ollama
+    spring <-->|JDBC| postgres
 
-## End state
-- Tag part-7: the full stack running locally.
+    classDef on stroke-width:2px
+    class angular on
+```
+
+The code is in the companion repository under the tag [`part-7`](https://github.com/Through-the-Prompt/local-rag-chatbot/tree/part-7), in the new `frontend` folder.
+
+## Setting up
+
+We generated the app with the Angular CLI, version 22.3.2:
+
+<Terminal title="A new Angular app" commands={["npx @angular/cli@22.3.2 new frontend --style=css --ssr=false --routing=false --zoneless", "cd frontend", "npm install @ag-ui/client@1.0.5 marked@18.4.2"]} />
+
+Angular 22 gives you standalone components, Vitest for tests, and, with `--zoneless`, no Zone.js: change detection runs when a signal changes or an event fires, not after every bit of async work. A chat that updates on every token is exactly where that helps. One chat page needs no router and no server-side rendering.
+
+Two libraries go on top: `@ag-ui/client`, the official TypeScript client we already tried in part 6, and `marked` to render the answers' Markdown.
+
+### A proxy instead of CORS
+
+The app runs on port 4200 in development and the backend on 8080. To the browser those are different origins, so a direct call to `http://localhost:8080/agent/rag` would need CORS headers on the backend.
+
+We let the Angular dev server forward the calls instead:
+
+<CodeBlock title="frontend/proxy.conf.json">
+```json
+{
+  "/agent": { "target": "http://localhost:8080", "secure": false },
+  "/api": { "target": "http://localhost:8080", "secure": false }
+}
+```
+</CodeBlock>
+
+With `"proxyConfig": "proxy.conf.json"` in the `serve` options of `angular.json`, the app calls `/agent/rag` on its own origin. The browser sees one site, and the backend stays as it is. In production you'd do the same with whatever serves the app, which is also the usual way to keep the backend off the public internet.
+
+### One copy of RxJS
+
+The first test failed to compile, with a long error that came down to `Observable<BaseEvent>` not being assignable to `Observable<BaseEvent>`. The two types had the same name but came from different files.
+
+`@ag-ui/client` 1.0.5 depends on RxJS at exactly 7.8.1. The CLI had installed 7.8.2 for the app, so npm gave the client its own copy, in `node_modules/@ag-ui/client/node_modules/rxjs`. Two copies means two `Observable` classes, which TypeScript rightly treats as different types. Pinning the app to the same version leaves one copy:
+
+<Terminal command="npm install rxjs@7.8.1 --save-exact" />
+
+It's worth checking `npm ls rxjs` when a library pins an exact version of something your framework also uses.
+
+## The conversation as signals
+
+The interface needs very little state: a list of turns, each a question with everything we know about its answer so far.
+
+<CodeBlock title="chat/chat.types.ts">
+```ts
+export interface Source {
+  n: number;
+  title: string;
+  section: string;
+  url: string;
+  score: number;
+  cited: boolean;
+}
+
+export type TurnState = 'searching' | 'answering' | 'done' | 'stopped' | 'error';
+
+export interface Turn {
+  id: string;
+  question: string;
+  answer: string;
+  sources: Source[];
+  state: TurnState;
+  error?: string;
+}
+```
+</CodeBlock>
+
+`Source` is exactly what the backend puts in its state snapshots. A `ChatService` holds the turns in a signal, and derives the rest from it:
+
+<CodeBlock title="chat/chat.service.ts (excerpt)">
+```ts
+export const AGENT_FACTORY = new InjectionToken<() => AbstractAgent>('AGENT_FACTORY', {
+  providedIn: 'root',
+  factory: () => () => new HttpAgent({ url: '/agent/rag' }),
+});
+
+@Injectable({ providedIn: 'root' })
+export class ChatService {
+  private readonly createAgent = inject(AGENT_FACTORY);
+  private agent = this.createAgent();
+
+  private readonly turnsSignal = signal<Turn[]>([]);
+  readonly turns = this.turnsSignal.asReadonly();
+
+  /** The turn being answered, if any. */
+  readonly current = computed(() => {
+    const last = this.turns().at(-1);
+    return last && (last.state === 'searching' || last.state === 'answering') ? last : undefined;
+  });
+  readonly busy = computed(() => this.current() !== undefined);
+
+  async ask(question: string): Promise<void> {
+    const text = question.trim();
+    if (!text || this.busy()) return;
+    const turn: Turn = { id: crypto.randomUUID(), question: text, answer: '', sources: [], state: 'searching' };
+    this.turnsSignal.update((turns) => [...turns, turn]);
+    this.agent.addMessage({ id: crypto.randomUUID(), role: 'user', content: text });
+    await this.run(turn.id);
+  }
+}
+```
+</CodeBlock>
+
+Three things in there matter:
+
+- **The agent is the conversation.** An `HttpAgent` makes up a thread ID when it's created and sends it with every run. Since part 6, the backend uses the thread ID as the conversation ID. So a follow-up question in the same agent is a follow-up on the server too, and "New conversation" just creates a new agent.
+- **The agent comes from a factory you can replace.** The `AGENT_FACTORY` injection token makes an `HttpAgent` by default, and tests swap in a fake one. More on that below.
+- **`busy` is derived, not stored.** It's true while the last turn is searching or answering. There's no flag to forget to reset.
+
+### From events to state
+
+A run goes through `runAgent`, with a callback for each kind of event we care about:
+
+<CodeBlock title="chat/chat.service.ts (excerpt)">
+```ts
+private async run(turnId: string): Promise<void> {
+  this.stopped = false;
+  try {
+    await this.agent.runAgent({}, {
+      onStateSnapshotEvent: ({ event }) => {
+        const sources = (event.snapshot as { sources?: Source[] } | undefined)?.sources ?? [];
+        this.patch(turnId, (t) => ({ ...t, sources }));
+      },
+      onTextMessageStartEvent: () => this.patch(turnId, (t) => ({ ...t, state: 'answering' })),
+      onTextMessageContentEvent: ({ event }) =>
+        this.patch(turnId, (t) => ({ ...t, answer: t.answer + event.delta })),
+      onRunErrorEvent: ({ event }) => {
+        if (!this.stopped) {
+          this.patch(turnId, (t) => ({ ...t, state: 'error', error: event.message }));
+        }
+      },
+    });
+    this.patch(turnId, (t) =>
+      this.stopped ? { ...t, state: 'stopped' } : t.state === 'error' ? t : { ...t, state: 'done' },
+    );
+  } catch (e) {
+    this.patch(turnId, (t) =>
+      this.stopped ? { ...t, state: 'stopped' }
+        : t.state === 'error' ? t
+        : { ...t, state: 'error', error: describe(e) },
+    );
+  }
+}
+
+private patch(turnId: string, change: (turn: Turn) => Turn): void {
+  this.turnsSignal.update((turns) => turns.map((t) => (t.id === turnId ? change(t) : t)));
+}
+```
+</CodeBlock>
+
+Mapped out, a run moves a turn through these states:
+
+| Event | What changes |
+|---|---|
+| (question asked) | A new turn, `searching` |
+| `STATE_SNAPSHOT`, the first | The sources, all `cited: false` |
+| `TEXT_MESSAGE_START` | `answering` |
+| `TEXT_MESSAGE_CONTENT` | The text, one piece longer |
+| `STATE_SNAPSHOT`, the second | The sources again, the cited ones marked |
+| `RUN_FINISHED` | `done` |
+| `RUN_ERROR` | `error`, with the backend's message |
+
+Every update replaces the turn with a new object, rather than changing it. Signals compare values by reference, so a turn changed in place would never tell the template anything had happened.
+
+The client does more than we use here. It keeps the messages, applies state snapshots and deltas to `agent.state`, and checks that the events arrive in a valid order. We keep our own turns because the page wants a different shape: a question with its answer and sources, not a flat list of messages.
+
+### Stop
+
+Stopping is one call: `agent.abortRun()` aborts the HTTP request. The backend notices the closed connection and cancels the model call, as we built in part 6.
+
+The first version showed "signal is aborted without reason" in red after every stop. Aborting the request makes the client report an error, which is fair from its point of view. From ours, the user asked for it. So `stop()` sets a `stopped` flag first, and the run ends as `stopped` instead of `error`, with a quiet "Stopped." under whatever text had arrived.
+
+We stopped two runs in the browser, one before the first token and one halfway through an answer. Both times, Ollama's log showed it cancelling the request.
+
+### Errors and retry
+
+A `RUN_ERROR` from the backend carries a message meant for people, such as "Can't reach Ollama. Is it running?". We show it as it is. When the backend itself is down, the request fails and there is no event at all; we turn that into "Can't reach the chatbot backend. Is it running on port 8080?". We tried it by stopping the backend in the middle of a conversation.
+
+"Try again" runs the same agent again. The question is still in the agent's messages, so retrying doesn't add it twice, and the backend answers the newest user message, which is still that question.
+
+## Rendering the answer
+
+The model writes Markdown: lists, bold text, code blocks. `marked` turns it into HTML, and the page binds that with `[innerHTML]`.
+
+That's a place to be careful. **The model's output is untrusted input.** Our system prompt tells the model to treat the documents as text, but a document, or a question, could still lead it to write `<img src=x onerror=...>`. Angular sanitizes every value bound to `innerHTML`: it removes scripts, event handlers and `javascript:` URLs, and keeps ordinary markup. We rely on that, and a test checks it:
+
+<CodeBlock title="app.spec.ts (excerpt)">
+```ts
+it("removes HTML from the model's answer that could run code", async () => {
+  const element = await render('Look: <img src="x" onerror="alert(1)"> <script>alert(2)</script>');
+  const answerHtml = element.querySelector('.answer')!.innerHTML;
+  expect(answerHtml).not.toContain('onerror');
+  expect(answerHtml).not.toContain('<script');
+});
+```
+</CodeBlock>
+
+What you shouldn't do is call `bypassSecurityTrustHtml` to make a warning go away. That turns the sanitizer off for exactly the content that needs it.
+
+### Citations as links
+
+The model cites sources as `[1]`, `[2]`, as part 4 asked it to. A small `marked` extension turns those into links to the source:
+
+<CodeBlock title="chat/answer-markdown.ts (excerpt)">
+```ts
+export function renderAnswer(markdown: string, sources: Source[]): string {
+  const byNumber = new Map(sources.map((s) => [s.n, s]));
+  const marked = new Marked({ gfm: true, async: false });
+  marked.use({
+    extensions: [{
+      name: 'citation',
+      level: 'inline',
+      start: (src: string) => src.match(/\[\d+\]/)?.index,
+      tokenizer(src: string) {
+        const match = /^\[(\d+)\]/.exec(src);
+        const source = match ? byNumber.get(Number(match[1])) : undefined;
+        return source ? { type: 'citation', raw: match![0], source } : undefined;
+      },
+      renderer(token) {
+        const s = token['source'] as Source;
+        return `<a class="cite" href="${escapeAttr(s.url)}" target="_blank" rel="noopener"`
+          + ` title="${escapeAttr(`${s.title} › ${s.section}`)}">${s.n}</a>`;
+      },
+    }],
+  });
+  return marked.parse(markdown) as string;
+}
+```
+</CodeBlock>
+
+Because it's an inline extension, `marked` never runs it inside code. In an answer about the OpenAI SDK, `reply.choices[0]` stays code instead of becoming a link. And only numbers that match a source become links: a `[7]` with four sources stays as text.
+
+The answer is rendered again on every token, from the start. For answers of a few hundred words we noticed no cost, and it's simpler than patching HTML that's already on the page.
+
+## The sources
+
+The sources arrive in the first snapshot, before the model has read them, so the page shows them right away, under "Sources found". About a second and a half after pressing Enter, it looked like this:
+
+![The chat while the model reads: the question, "Found 4 sources. Reading them…", and four sources from the LM Studio guide, with a Stop button next to the empty question box.](../../assets/articles/angular-chat-searching.png)
+
+The model had not written a word yet; with our prompts it typically starts after about three seconds, as we measured in part 6. Without the sources, that would be three seconds of an empty bubble.
+
+When the answer is complete, the second snapshot says which sources were cited. The page then shows those under "Sources" and folds the others away under "Also searched":
+
+![The finished answer, explaining how to install llmster and start it with "lms daemon up", with a citation marker 1, and below it the one cited source and "Also searched (3)".](../../assets/articles/angular-chat-answer.png)
+
+When an answer cites nothing, the list says "Searched, but not cited". That happens: the follow-up in part 6 was right and cited nothing, and an answer of "The documents don't cover that." has nothing to cite. Showing which documents were searched lets a reader judge the answer anyway.
+
+### Tool calls
+
+The outline for this part promised tool calls as they happen. Our agent doesn't use tools: it retrieves before the model runs, and the model only writes. So there is nothing to show.
+
+If yours does, the client has callbacks for it, `onToolCallStartEvent`, `onToolCallArgsEvent`, `onToolCallEndEvent` and `onToolCallResultEvent`, and they'd fit into the turn the same way as the sources: a list on the turn, updated as the events arrive.
+
+## Accessibility
+
+A streaming answer is hard for a screen reader. If the answer were in a live region, a screen reader would try to read every change: a few hundred updates, each a word or less. So the answer isn't in one. Instead, a separate, visually hidden live region says what's happening, in a few steps:
+
+<CodeBlock title="app.ts (excerpt)">
+```ts
+protected readonly announcement = computed(() => {
+  const last = this.chat.turns().at(-1);
+  if (!last) return '';
+  switch (last.state) {
+    case 'searching':
+      return last.sources.length > 0
+        ? `Found ${last.sources.length} sources. Reading them.`
+        : 'Searching the documents.';
+    case 'answering':
+      return 'Writing the answer.';
+    case 'done':
+      // The text as it's shown, not the Markdown: no asterisks or backticks read out.
+      return `Answer: ${plainText(renderAnswer(last.answer, last.sources))}`;
+    case 'stopped':
+      return 'Stopped.';
+    case 'error':
+      return `Error: ${last.error}`;
+  }
+});
+```
+</CodeBlock>
+
+<CodeBlock title="app.html (excerpt)">
+```html
+<p class="visually-hidden" aria-live="polite">{{ announcement() }}</p>
+```
+</CodeBlock>
+
+Because it's a `computed` signal, it only changes when the state does. While the text streams, it stays "Writing the answer." and says nothing new. Once the answer is done, the whole answer is read once.
+
+The first version read the raw Markdown, asterisks and all, and also put the error message in a `role="alert"`, so errors were announced twice. Both are fixed: the announcement reads the rendered text, and the live region is the only place that announces.
+
+The rest is keyboard and focus:
+
+- **Enter sends, Shift+Enter adds a line**, and Enter while typing with an input method (as for Japanese or Chinese) is left alone, using `event.isComposing`.
+- **Escape stops** the answer being written, like the Stop button.
+- **Focus stays in the question box** after sending, and returns there after "New conversation", so you can keep typing.
+- **Each turn has `aria-busy`** while it's being answered, which tells assistive technology that the content is still changing.
+- **The pulse and the cursor don't animate** with `prefers-reduced-motion`.
+
+### One bug the browser found
+
+Testing in Chrome, one question stayed in the box after we pressed Enter. The template binds `[value]="draft()"`, and `send()` sets `draft` to an empty string. But the text had been typed and sent faster than Angular rendered: the last value Angular had written to the box was still the empty string from the start. Going from `''` to `''`, it saw nothing to update.
+
+The fix is to empty the box itself as well. A test types and presses Enter without letting Angular render in between. It failed before the fix and passes after it.
+
+## Testing without a backend
+
+The service's tests use the real `@ag-ui/client`, but with a fake agent. `AbstractAgent` is the client's base class: `HttpAgent` implements its `run()` with HTTP, and ours replays a script:
+
+<CodeBlock title="chat/testing.ts (excerpt)">
+```ts
+export class ScriptedAgent extends AbstractAgent {
+  readonly inputs: RunAgentInput[] = [];
+
+  constructor(private readonly scripts: Script[]) {
+    super();
+  }
+
+  run(input: RunAgentInput): Observable<BaseEvent> {
+    this.inputs.push(input);
+    return from(this.scripts.shift()!(input));
+  }
+}
+```
+</CodeBlock>
+
+The scripts send the same events as our backend, in the same order. Because the events pass through the client, it checks that order too, and calls our callbacks just as it would in the browser. The test for follow-ups checks what matters to the backend: the second run has the same thread ID as the first, and its newest message is the follow-up.
+
+<CodeBlock title="chat/chat.service.spec.ts (excerpt)">
+```ts
+it('asks follow-ups in the same thread, which is the conversation on the server', async () => {
+  const { chat, agents } = setUp([answer(['First.'], [source(1)]), answer(['Second.'], [source(1)])]);
+
+  await chat.ask('How do I use Ollama from OpenAI code?');
+  await chat.ask('And with LM Studio?');
+
+  const [first, second] = agents[0].inputs;
+  expect(second.threadId).toBe(first.threadId);
+  expect(second.messages.at(-1)).toMatchObject({ role: 'user', content: 'And with LM Studio?' });
+});
+```
+</CodeBlock>
+
+There are ten tests in all: four for the service (a whole answer, follow-ups, error and retry, a new conversation), three for the Markdown and citations, and three for the page, including the sanitizing and the fast Enter.
+
+## The size of it
+
+The production build is 900 kB of JavaScript, 180 kB compressed. That's over Angular's default warning budget of 500 kB, so we looked at what's in it:
+
+| Package | Share |
+|---|---|
+| `zod` | 51% |
+| `@angular/core` | 13% |
+| `@ag-ui/proto` | 10% |
+| `@ag-ui/client` | 9% |
+| `marked` | 7% |
+| the rest, including our own code | 11% |
+
+Half of it is Zod, the validation library `@ag-ui/core` writes its event schemas in. The client depends on it, and so do we. For an app that runs on your own machine, 180 kB is fine, so we raised the budget to 1 MB instead of working around the client. If you put this on the web, that's the first place to look.
+
+## Running it
+
+With PostgreSQL and Ollama running as in the earlier parts, start the backend in one terminal and the app in another:
+
+<Terminal title="Backend" commands={["cd backend", "./mvnw spring-boot:run"]} />
+
+<Terminal title="Frontend" commands={["cd frontend", "npm install", "npm start"]} />
+
+Then open `http://localhost:4200`. To run the tests: `npm test` in `frontend`.
+
+In our own conversations, the app showed what the backend is good at and where it's weak. "How do I use Ollama from code written for OpenAI?" got a correct answer citing the right section. A follow-up, "And how do I do that with LM Studio?", was answered for LM Studio, correctly, without citing anything. And "Which port does LM Studio use for that?" got "The documents don't cover that.", although they do: the LM Studio guide says the server *listens on* `localhost:1234`, and never uses the word "port". That's the retrieval failure from part 5, which a search on meaning alone doesn't fix.
+
+## Where we are now
+
+The chatbot is complete: documents in PostgreSQL, a local model behind Spring AI, conversations that remember, an AG-UI stream, and a chat in the browser that shows its sources before the answer, streams the answer as Markdown, links its citations, stops when you ask it to, and tells a screen reader what's going on without reading every token.
+
+What we don't know yet is how good it is, beyond the questions we happened to try. In part 8, the last part, we measure that: a set of questions with known answers, what the retrieval finds, what the model makes of it, and where the time goes. We also put the whole stack in one compose file, and look at what would fix that "port" question.
