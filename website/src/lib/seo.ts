@@ -10,7 +10,7 @@ export const SITE_NAME = "Through the Prompt";
  * Google Search Console: the content value of the HTML-tag verification
  * method (Settings → Ownership verification → HTML tag). Empty renders nothing.
  */
-export const GOOGLE_SITE_VERIFICATION = "";
+export const GOOGLE_SITE_VERIFICATION = "x8ZztTW3anEl0uOmAldlPxLAlT3k5IeMvrF4oFYGqek";
 
 /**
  * The author of every article and video. Add profile URLs (LinkedIn, GitHub,
