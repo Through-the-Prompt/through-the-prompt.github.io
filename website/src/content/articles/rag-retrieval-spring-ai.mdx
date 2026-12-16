@@ -1,0 +1,46 @@
+---
+title: "Grounded answers: retrieval-augmented generation with Spring AI"
+description: "Connecting retrieval to the chat: Spring AI's RAG advisors, prompts that admit what they don't know, tuning retrieval, and returning sources."
+pubDate: 2026-12-16
+topics:
+  - artificial-intelligence
+  - engineering
+format: tutorial
+tags:
+  - RAG
+  - Spring AI
+  - Prompt engineering
+series:
+  id: local-rag-chatbot
+  part: 4
+featured: false
+draft: true
+---
+
+{/* Outline. Replace the notes with the article; keep draft: true until it's ready, and set pubDate on publishing. */}
+
+## Goal of this part
+- Answers grounded in the documents, with the sources they came from.
+
+## The quick start: QuestionAnswerAdvisor
+- One advisor on the ChatClient; what it does to the prompt (show the final prompt).
+
+## More control: RetrievalAugmentationAdvisor
+- VectorStoreDocumentRetriever: topK, similarity threshold, metadata filters.
+- Query transformers: rewriting follow-ups and vague questions.
+- Query augmenter: the context template, and allowing an empty context.
+- Check current class and method names when writing.
+
+## A prompt that says "I don't know"
+- System prompt (Prompt component): answer only from context, cite sources, say when the context doesn't cover it.
+- Before/after example with a question the documents don't answer.
+
+## Returning sources
+- Reading the retrieved documents from the response context; mapping metadata to {title, url}.
+- API shape: streamed answer + list of sources.
+
+## Tuning by example
+- A question that fails; diagnose (retrieval or generation?); fix (chunking, topK, threshold, query rewrite).
+
+## End state
+- Tag part-4: grounded answers with citations over REST.

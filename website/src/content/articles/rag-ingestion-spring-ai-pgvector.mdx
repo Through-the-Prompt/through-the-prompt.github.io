@@ -1,0 +1,47 @@
+---
+title: "Getting your documents in: ingestion with Spring AI and pgvector"
+description: "Turning documents into searchable chunks: embeddings, chunking, pgvector through Docker Compose, and Spring AI's ETL pipeline."
+pubDate: 2026-12-16
+topics:
+  - artificial-intelligence
+  - engineering
+format: tutorial
+tags:
+  - RAG
+  - Spring AI
+  - pgvector
+  - Embeddings
+series:
+  id: local-rag-chatbot
+  part: 3
+featured: false
+draft: true
+---
+
+{/* Outline. Replace the notes with the article; keep draft: true until it's ready, and set pubDate on publishing. */}
+
+## Goal of this part
+- A vector store filled with the site's articles, queryable by similarity.
+
+## Embeddings in one page
+- What an embedding is, cosine similarity, and why the embedding model must stay the same for indexing and querying.
+- Embedding model via Ollama (e.g. nomic-embed-text); dimensions must match the vector store config.
+
+## pgvector with Docker Compose
+- compose.yaml with the pgvector image; Spring Boot's Docker Compose support starts it automatically.
+- Spring AI pgvector starter and its settings (dimensions, distance type, index, initialize schema). Check current property names.
+
+## The ETL pipeline
+- Reading: a Markdown reader (or Tika for mixed files).
+- Splitting: TokenTextSplitter and chunk size/overlap trade-offs, with an example of a bad split.
+- Metadata: title, URL, date, section heading; needed for citations in part 4.
+- Writing: vectorStore.add / accept; running ingestion on startup vs a command.
+
+## Check it works
+- A similaritySearch for a test question; print the top chunks and scores.
+
+## Re-indexing
+- Stable document IDs, deleting old chunks when a document changes.
+
+## End state
+- Tag part-3.

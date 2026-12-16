@@ -15,7 +15,7 @@ import "../../../styles/experiment.css";
 const base = import.meta.env.BASE_URL;
 
 export async function getStaticPaths() {
-    const projects = await getCollection("projects", ({ data }) => !data.draft);
+    const projects = await getCollection("projects", isVisible);
 
     return projects.map((project) => ({
         params: { slug: project.id },
@@ -33,7 +33,7 @@ const statusLabel = statusLabels[data.status] ?? data.status;
 const relatedItems = await getRelated(data.related);
 const nextItem = await getNext(project.id, "lab", data.related);
 import NextUp from "../../../components/NextUp.astro";
-import { getNext } from "../../../lib/content";
+import { getNext, isVisible } from "../../../lib/content";
 import CoverHero from "../../../components/CoverHero.astro";
 import { coverShareImage } from "../../../lib/cover";
 

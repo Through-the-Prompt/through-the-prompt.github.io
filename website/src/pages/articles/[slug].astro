@@ -14,7 +14,7 @@ import "../../styles/article.css";
 const base = import.meta.env.BASE_URL;
 
 export async function getStaticPaths() {
-    const articles = await getCollection("articles", ({ data }) => !data.draft);
+    const articles = await getCollection("articles", isVisible);
 
     return articles.map((article) => ({
         params: { slug: article.id },
@@ -48,7 +48,10 @@ const formatLabels: Record<string, string> = {
 };
 
 const relatedItems = await getRelated(data.related);
-const nextItem = await getNext(article.id, "stories", data.related);
+// In a series, "Up next" is the next part; otherwise the next older story.
+const series = data.series ? await getSeries(data.series.id) : undefined;
+const nextPart = series?.parts.find((part) => part.series!.part > data.series!.part);
+const nextItem = nextPart ?? (await getNext(article.id, "stories", data.related));
 
 const articleUrl = `${base}articles/${article.id}/`;
 
@@ -68,6 +71,9 @@ const jsonLd = [
         section,
         tags: data.tags,
         wordCount: article.body?.split(/\s+/).filter(Boolean).length,
+        series: series && data.series
+            ? { name: series.title, url: absolute(series.href, Astro.site), part: data.series.part }
+            : undefined,
     }),
     breadcrumbs(Astro.site, [
         { name: "Home", path: base },
@@ -78,7 +84,8 @@ const jsonLd = [
     ]),
 ];
 import NextUp from "../../components/NextUp.astro";
-import { getNext } from "../../lib/content";
+import { getNext, getSeries, isVisible } from "../../lib/content";
+import SeriesNav from "../../components/SeriesNav.astro";
 ---
 
 <Layout
@@ -117,6 +124,9 @@ import { getNext } from "../../lib/content";
         </CoverHero>
 
         <div class:list={["article-intro", { "after-cover": data.cover }]}>
+            {data.draft && (
+                <p class="article-draft">Draft · only visible while running the site locally</p>
+            )}
             <p class="article-description">{data.description}</p>
 
             <div class="article-meta">
@@ -142,6 +152,13 @@ import { getNext } from "../../lib/content";
                     </>
                 )}
             </div>
+
+            {series && data.series && (
+                <p class="article-series">
+                    Part {data.series.part} of {series.total} in{" "}
+                    <a href={series.href}>{series.title}</a>
+                </p>
+            )}
         </div>
 
 
@@ -190,6 +207,8 @@ import { getNext } from "../../lib/content";
                 )}
             </article>
         </div>
+
+        {series && <SeriesNav series={series} currentId={article.id} />}
 
         {nextItem && <NextUp item={nextItem} />}
 

@@ -25,6 +25,10 @@ Run from this `website/` directory:
 - Detail pages end with `components/NextUp.astro`, fed by `getNext()` in `lib/content.ts`: the next older story (or Lab entry), wrapping round, skipping items already under Related when it can.
 - `related: string[]` holds entry IDs (the file name without extension) from *any* collection, resolved with `getRelated()` (see below).
 
+**Series**: a series is a file in `src/content/series/<id>.md` (`title`, `description`, optional `plannedParts` and `cover`). An article joins it with `series: { id, part }` in its frontmatter. Each part then shows "Part N of M" under its byline, the list of parts at the end (`components/SeriesNav.astro`, which counts unpublished parts instead of naming them), and "Up next" points to the next published part. `/series/<id>/` is the overview, built once at least one part is published. `getSeries()` in `lib/content.ts` returns a series and its visible parts.
+
+**Drafts**: `draft: true` keeps a piece off the published site, but `npm run dev` shows it (`isVisible()` in `lib/content.ts`), with a "Draft" marker on the article and in the series list, so you can write and preview it. The series "Building a RAG chatbot with local AI" has eight draft parts with outlines as notes.
+
 **Copyable snippets in MDX** (`src/components/content/`): `Terminal`, `CodeBlock` and `Prompt`, each with a copy button (shared logic in `scripts/copy.ts`). The detail pages pass them to `<Content components={mdxComponents} />`, so MDX files use them without importing. Wrap a fenced block in `CodeBlock` and `Prompt` rather than passing multi-line text as a prop: MDX strips leading spaces from multi-line JSX attributes, and the fenced block keeps them (`lib/fenced.ts` reads it back).
 
 ~~~mdx

@@ -1,0 +1,46 @@
+---
+title: "What we're building: a RAG chatbot on local AI"
+description: "The finished chatbot, its architecture, and why retrieval-augmented generation on your own machine is worth building."
+pubDate: 2026-12-16
+topics:
+  - artificial-intelligence
+  - engineering
+format: explainer
+tags:
+  - RAG
+  - Local AI
+  - Architecture
+series:
+  id: local-rag-chatbot
+  part: 1
+featured: false
+draft: true
+---
+
+{/* Outline. Replace the notes with the article; keep draft: true until it's ready, and set pubDate on publishing. */}
+
+## Goal of this part
+- Show the finished chatbot first (screenshot or short demo), then explain how it's built.
+- Readers finish knowing the architecture and what they need installed.
+
+## The finished chatbot
+- Demo: ask a question about the site's own articles, get an answer with linked sources.
+- The example corpus: this site's articles and Lab posts. Readers can see the documents, and we own the content.
+
+## Architecture
+- Diagram: Angular ⇄ AG-UI (SSE) ⇄ Spring Boot + Spring AI ⇄ Ollama (chat + embeddings) and PostgreSQL + pgvector.
+- One sentence per box: what it does and why it's there.
+- The two flows: ingestion (documents → chunks → embeddings → pgvector) and question time (question → retrieve → prompt → stream answer + sources).
+
+## Why RAG, and why local
+- RAG vs fine-tuning: fresh, citable knowledge without training a model.
+- Local: privacy, no API keys, no per-token cost; the trade-off is model size and speed.
+- Link: Running AI locally with Ollama (Lab).
+
+## What you need
+- Java 21+, Docker, Node (for Angular), Ollama.
+- RAM guideline for the chosen models; which models we'll use (chat + embedding), checked at time of writing.
+- Companion repository: one tag per part (part-1 … part-8).
+
+## The series
+- Short list of the eight parts, one line each.

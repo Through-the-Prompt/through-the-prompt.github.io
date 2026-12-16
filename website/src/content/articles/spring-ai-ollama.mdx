@@ -1,0 +1,46 @@
+---
+title: "Spring AI meets Ollama"
+description: "A Spring Boot service that talks to a local model through Spring AI: configuration, ChatClient, system prompts and streaming answers."
+pubDate: 2026-12-16
+topics:
+  - artificial-intelligence
+  - engineering
+format: tutorial
+tags:
+  - Spring AI
+  - Spring Boot
+  - Ollama
+  - Java
+series:
+  id: local-rag-chatbot
+  part: 2
+featured: false
+draft: true
+---
+
+{/* Outline. Replace the notes with the article; keep draft: true until it's ready, and set pubDate on publishing. */}
+
+## Goal of this part
+- A Spring Boot service that streams answers from a local model. It doesn't know our documents yet.
+
+## Set up
+- Pull the chat model and the embedding model with Ollama (Terminal).
+- New Spring Boot project (start.spring.io): Web, Spring AI Ollama starter. Check current starter and BOM names when writing.
+- application.yml: Ollama base URL, chat model, options (temperature).
+
+## ChatClient basics
+- Building a ChatClient from the builder; a first prompt.
+- Default system prompt; prompt templates with variables.
+- Reading the response: content vs the full ChatResponse (metadata, token usage).
+
+## Streaming
+- .stream().content() as a Flux; a REST endpoint that streams (text/event-stream).
+- Try it with curl -N.
+- Why streaming matters more for local models (slower first token).
+
+## What can go wrong
+- Ollama not running / model not pulled: the error you'll see and the fix.
+- Timeouts on first load (model warm-up).
+
+## End state
+- Tag part-2: a streaming chat endpoint.

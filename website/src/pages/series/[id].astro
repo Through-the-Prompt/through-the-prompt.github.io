@@ -1,0 +1,86 @@
+---
+// A series overview: its introduction and its parts in order. Built only for
+// series with at least one visible part (drafts count only in local dev).
+import { getCollection } from "astro:content";
+import Layout from "../../layouts/Layout.astro";
+import CoverHero from "../../components/CoverHero.astro";
+import SeriesNav from "../../components/SeriesNav.astro";
+import { getSeries, isVisible, type Series } from "../../lib/content";
+import { coverShareImage } from "../../lib/cover";
+import { absolute, breadcrumbs, pageTitle } from "../../lib/seo";
+import "../../styles/series.css";
+
+export async function getStaticPaths() {
+    const entries = await getCollection("series", isVisible);
+    const paths = [];
+    for (const entry of entries) {
+        const series = await getSeries(entry.id);
+        if (series) paths.push({ params: { id: entry.id }, props: { series, cover: entry.data.cover } });
+    }
+    return paths;
+}
+
+const { series, cover } = Astro.props as {
+    series: Series;
+    cover?: Parameters<typeof coverShareImage>[0];
+};
+const base = import.meta.env.BASE_URL;
+const first = series.parts[0];
+const published = series.parts.filter((part) => !part.draft).length;
+
+const jsonLd = [
+    {
+        "@context": "https://schema.org",
+        "@type": "CreativeWorkSeries",
+        name: series.title,
+        description: series.description,
+        url: absolute(series.href, Astro.site),
+        inLanguage: "en",
+        hasPart: series.parts.map((part) => ({
+            "@type": "BlogPosting",
+            headline: part.title,
+            url: absolute(part.href, Astro.site),
+            position: part.series!.part,
+        })),
+    },
+    breadcrumbs(Astro.site, [
+        { name: "Home", path: base },
+        { name: series.title, path: series.href },
+    ]),
+];
+---
+
+<Layout
+    title={pageTitle(`${series.title} — Series`)}
+    description={series.description}
+    image={cover ? coverShareImage(cover) : undefined}
+    imageAlt={cover?.alt}
+    jsonLd={jsonLd}
+>
+    <main id="main" tabindex="-1" class="series-page">
+        <div class="series-topline">
+            <a href={`${base}explore/`} class="series-back"><span>←</span> Back to Explore</a>
+        </div>
+
+        <CoverHero cover={cover}>
+            <header class="series-header">
+                <span class="series-label">Series · {series.total} parts</span>
+                <h1>{series.title}<span class="accent">.</span></h1>
+            </header>
+        </CoverHero>
+
+        <div class:list={["series-intro", { "after-cover": cover }]}>
+            <p class="series-description">{series.description}</p>
+            <p class="series-status">
+                {published === series.total
+                    ? "All parts are published."
+                    : `${published} of ${series.total} parts published.`}
+            </p>
+            <a class="series-start" href={first.href}>
+                Start with part {first.series!.part} <span aria-hidden="true">→</span>
+            </a>
+        </div>
+
+        <SeriesNav series={series} heading={false} />
+    </main>
+</Layout>
