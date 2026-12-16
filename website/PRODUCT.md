@@ -34,7 +34,7 @@ Substance over frequency, understanding over hype. Where most AI coverage report
 
 ## Capabilities and Constraints
 
-- Static site (Astro + MDX), deployed to GitHub Pages under the `/website/` base path.
+- Static site (Astro + MDX), deployed to GitHub Pages at the root of `through-the-prompt.github.io`.
 - Design tokens come from the sibling `design/` package; both themes must work.
 - Terminology: "Through the Prompt" (publication), "Living Lab" / "Lab", "experiments", "projects", "deep-dive".
 - Undecided: newsletter/subscription, comments, search.

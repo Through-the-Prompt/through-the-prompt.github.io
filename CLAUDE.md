@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 "Through the Prompt" is a content site on AI and software engineering. The repository holds independent npm projects; there is no root `package.json`, so run commands from inside each folder.
 
-- `website/` — the Astro 7 + MDX + Tailwind v4 static site, deployed to GitHub Pages at `through-the-prompt.github.io/website`. See `website/CLAUDE.md` for commands and architecture.
+- `website/` — the Astro 7 + MDX + Tailwind v4 static site, deployed to GitHub Pages at `through-the-prompt.github.io` (the repository is `Through-the-Prompt/through-the-prompt.github.io`, so the site is served at the domain root). See `website/CLAUDE.md` for commands and architecture.
 - `design/` — design tokens built with Style Dictionary 5 from a TypeScript build script; the website consumes them.
 
 ## Deploy

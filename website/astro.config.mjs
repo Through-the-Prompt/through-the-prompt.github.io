@@ -6,7 +6,6 @@ import sitemap from "@astrojs/sitemap";
 import { codeTheme } from "./src/lib/code-theme.ts";
 import { readdirSync, readFileSync } from "node:fs";
 
-const isProduction = process.env.NODE_ENV === "production";
 
 // Sitemap <lastmod>: each piece's latest date from its frontmatter (updated,
 // completed, published or started), keyed by its URL path. Listing pages take
@@ -36,7 +35,8 @@ const newest = new Date(Math.max(0, ...[...lastModified.values()].map(Number)));
 
 export default defineConfig({
   site: "https://through-the-prompt.github.io",
-  base: isProduction ? "/website/" : "/",
+  // Served at the domain root: the repository is through-the-prompt.github.io.
+  base: "/",
 
   // Fenced code in markdown uses the same brand theme as <CodeBlock>.
   markdown: {
@@ -82,7 +82,7 @@ export default defineConfig({
     sitemap({
       filter: (page) => !page.includes("/404"),
       serialize(item) {
-        const path = new URL(item.url).pathname.replace(/^\/website/, "");
+        const path = new URL(item.url).pathname;
         const date = lastModified.get(path) ?? (lastModified.size ? newest : undefined);
         if (date) item.lastmod = date.toISOString();
         return item;
