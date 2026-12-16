@@ -364,7 +364,7 @@ data: {"text":" to"}
 ```
 </CodeBlock>
 
-Two limits to know about. The sources arrive together with the first token, not before it: Spring AI hands over the retrieved documents with the first piece of the answer. On a warm model that was about 0.3 seconds, and the full answer took under two. And in the stream every source says `cited: false`, because citations aren't known until the answer is complete. The client marks them as the `[n]` references come in. Part 6 replaces this home-made event format with AG-UI's.
+Two limits to know about. The sources arrive together with the first token, not before it: Spring AI hands over the retrieved documents with the first piece of the answer, and that only comes once the model has read the whole prompt. For ten questions the model hadn't seen before, it took between 0.3 and 3.6 seconds (median 2.1), depending on how much of the prompt Ollama still had cached from earlier questions; the full answer took a median of 3.8 seconds. Part 6 sends the sources as soon as retrieval is done. And in the stream every source says `cited: false`, because citations aren't known until the answer is complete. The client marks them as the `[n]` references come in. Part 6 replaces this home-made event format with AG-UI's.
 
 ## How well does it work?
 
