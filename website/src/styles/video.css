@@ -124,6 +124,99 @@
     color: var(--accent-text);
 }
 
+/* Cover as poster: a play button over the photo, or the photo behind the
+   "not available" message. */
+.video-poster {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: var(--panel);
+    cursor: pointer;
+}
+
+.video-poster img,
+.video-unavailable-poster {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.video-poster .video-play-symbol,
+.video-unavailable.has-poster .video-play-symbol {
+    position: relative;
+    width: 80px;
+    height: 80px;
+    border-color: rgb(255 255 255 / 0.4);
+    background: rgb(0 0 0 / 0.4);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    font-size: 22px;
+    transition: transform 180ms ease, border-color 180ms ease;
+}
+
+.video-poster:hover .video-play-symbol,
+.video-poster:focus-visible .video-play-symbol {
+    border-color: var(--color-brand-orange);
+    transform: scale(1.06);
+}
+
+.video-poster:focus-visible {
+    outline: 2px solid var(--color-brand-orange);
+    outline-offset: 4px;
+}
+
+.video-unavailable.has-poster {
+    position: relative;
+    overflow: hidden;
+}
+
+.video-unavailable.has-poster::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: rgb(0 0 0 / 0.45);
+}
+
+.video-unavailable.has-poster > :not(.video-unavailable-poster) {
+    position: relative;
+    z-index: 2;
+}
+
+.video-unavailable.has-poster p {
+    color: #e0e0e0;
+}
+
+.video-poster-credit {
+    margin: 12px 0 0;
+    color: var(--muted);
+    font: var(--type-label) var(--font-mono);
+    letter-spacing: 0.04em;
+}
+
+.video-poster-credit a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--border);
+    text-underline-offset: 3px;
+}
+
+.video-poster-credit a:hover {
+    color: var(--accent-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .video-poster .video-play-symbol {
+        transition: none;
+    }
+}
+
 .video-unavailable p {
     color: var(--panel-muted);
     font-size: var(--type-small);

@@ -15,6 +15,12 @@ tags:
   - LLMs
 featured: false
 draft: false
+cover:
+  src: "https://images.unsplash.com/photo-1668455199701-284281127a87"
+  alt: "Abstract render of dark metallic curves with thin orange edges of light"
+  credit:
+    name: "Milad Fakurian"
+    url: "https://unsplash.com/photos/dark-metallic-curved-abstract-shapes-7W3X1dAuKqg"
 ---
 
 ## About this video

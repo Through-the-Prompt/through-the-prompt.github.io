@@ -34,6 +34,22 @@
     border-bottom: 1px solid var(--border);
 }
 
+/* With a cover (components/CoverHero.astro): ID, status and title sit on the
+   photo; description and dates follow below. */
+.experiment-header.has-cover {
+    padding-top: 32px;
+}
+
+.experiment-header.has-cover .experiment-description {
+    margin-top: 40px;
+}
+
+@media (max-width: 600px) {
+    .experiment-header.has-cover {
+        padding-top: 20px;
+    }
+}
+
 .experiment-id {
     display: flex;
     align-items: center;

@@ -12,6 +12,12 @@ tools:
   - Python
 featured: true
 draft: false
+cover:
+  src: "https://images.unsplash.com/photo-1793471895491-6750d9c0299d"
+  alt: "Abstract render of an orange sphere suspended inside nested black wireframe cubes"
+  credit:
+    name: "Vaaris Chitkara"
+    url: "https://unsplash.com/photos/orange-sphere-in-nested-wireframe-cubes-riM8wdOFm6I"
 ---
 
 ## The idea

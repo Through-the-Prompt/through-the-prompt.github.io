@@ -12,6 +12,12 @@ technologies:
   - LLMs
 featured: true
 draft: false
+cover:
+  src: "https://images.unsplash.com/photo-1793797076787-ea118a21ebe8"
+  alt: "Abstract render of a grey sphere circled by two intersecting orange rings on black"
+  credit:
+    name: "Vaaris Chitkara"
+    url: "https://unsplash.com/photos/grey-sphere-with-intersecting-orange-rings-F7seUFYhupo"
 ---
 
 ## The idea

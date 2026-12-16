@@ -3,6 +3,17 @@ import { defineCollection } from "astro:content";
 import { glob } from "astro/loaders";
 import { z } from "astro/zod";
 
+
+// A cover photo (see lib/cover.ts). The description is required, so no cover
+// ships without one; credit links the photographer.
+const coverSchema = z
+    .object({
+        src: z.string().url(),
+        alt: z.string().min(1),
+        credit: z.object({ name: z.string(), url: z.string().url() }).optional(),
+    })
+    .optional();
+
 const articleSchema = z.object({
     title: z.string(),
     description: z.string(),
@@ -26,15 +37,7 @@ const articleSchema = z.object({
     tags: z.array(z.string()).default([]),
     featured: z.boolean().default(false),
     draft: z.boolean().default(false),
-    // A cover photo (see lib/cover.ts). The description is required, so no
-    // cover ships without one; credit links the photographer.
-    cover: z
-        .object({
-            src: z.string().url(),
-            alt: z.string().min(1),
-            credit: z.object({ name: z.string(), url: z.string().url() }).optional(),
-        })
-        .optional(),
+    cover: coverSchema,
 
     related: z.array(z.string()).default([]),
 });
@@ -67,6 +70,7 @@ const videoSchema = z.object({
     thumbnail: z.string().optional(),
 
     related: z.array(z.string()).default([]),
+    cover: coverSchema,
 });
 
 const experimentSchema = z.object({
@@ -89,6 +93,7 @@ const experimentSchema = z.object({
     featured: z.boolean().default(false),
     draft: z.boolean().default(false),
     related: z.array(z.string()).default([]),
+    cover: coverSchema,
 });
 
 const projectSchema = z.object({
@@ -115,6 +120,7 @@ const projectSchema = z.object({
     featured: z.boolean().default(false),
     draft: z.boolean().default(false),
     related: z.array(z.string()).default([]),
+    cover: coverSchema,
 });
 
 const articles = defineCollection({

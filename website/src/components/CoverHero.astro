@@ -1,0 +1,125 @@
+---
+// Cover photo at the top of a detail page, with the page's title block laid
+// over its bottom edge on a blurred 40% black panel, and the photo credit
+// below. Without a cover it renders the slot unchanged.
+import { coverImage, creditLink, type Cover } from "../lib/cover";
+
+interface Props {
+    cover?: Cover;
+}
+
+const { cover } = Astro.props;
+const image = cover ? coverImage(cover) : undefined;
+const credit = cover?.credit;
+const onUnsplash = credit ? /unsplash\.com/.test(credit.url) : false;
+---
+
+{cover && image ? (
+    <>
+        <div class="cover-hero">
+            <img
+                class="cover-hero-image"
+                src={image.src}
+                srcset={image.srcset}
+                sizes="(min-width: 1440px) 1238px, 88vw"
+                width={image.width}
+                height={image.height}
+                alt={cover.alt}
+                loading="eager"
+                fetchpriority="high"
+                decoding="async"
+            />
+            <div class="cover-hero-panel">
+                <slot />
+            </div>
+        </div>
+        {credit && (
+            <p class="cover-hero-credit">
+                Photo by <a href={creditLink(credit.url)}>{credit.name}</a>
+                {onUnsplash && (
+                    <>
+                        {" "}on <a href={creditLink("https://unsplash.com/")}>Unsplash</a>
+                    </>
+                )}
+            </p>
+        )}
+    </>
+) : (
+    <slot />
+)}
+
+<style>
+    .cover-hero {
+        position: relative;
+        display: grid;
+        align-items: end;
+        min-height: clamp(560px, 82vh, 820px);
+        /* Always leave a band of photo above the title panel. */
+        padding-top: clamp(200px, 26vw, 380px);
+        overflow: hidden;
+        background: var(--panel);
+    }
+
+    .cover-hero-image {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    /* The panel is dark in both themes, so text inside switches to light. */
+    .cover-hero-panel {
+        --foreground: #f5f5f5;
+        --muted: #c4c4c4;
+        --border: rgb(255 255 255 / 0.28);
+        --accent-text: var(--color-brand-orange);
+        position: relative;
+        padding: 36px 48px 44px;
+        background: rgb(0 0 0 / 0.4);
+        -webkit-backdrop-filter: blur(18px);
+        backdrop-filter: blur(18px);
+        color: var(--foreground);
+    }
+
+    .cover-hero-panel :global(h1) {
+        color: var(--foreground);
+    }
+
+    .cover-hero-panel > :global(:first-child) {
+        margin-top: 0;
+    }
+
+    .cover-hero-panel > :global(:last-child) {
+        margin-bottom: 0;
+    }
+
+    .cover-hero-credit {
+        margin: 12px 0 0;
+        color: var(--muted);
+        font: var(--type-label) var(--font-mono);
+        letter-spacing: 0.04em;
+    }
+
+    .cover-hero-credit a {
+        color: inherit;
+        text-decoration: underline;
+        text-decoration-color: var(--border);
+        text-underline-offset: 3px;
+    }
+
+    .cover-hero-credit a:hover {
+        color: var(--accent-text);
+        text-decoration-color: currentColor;
+    }
+
+    @media (max-width: 600px) {
+        .cover-hero {
+            min-height: 0;
+        }
+
+        .cover-hero-panel {
+            padding: 28px 22px 30px;
+        }
+    }
+</style>
