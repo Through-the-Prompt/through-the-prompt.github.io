@@ -2,6 +2,7 @@
 import { defineConfig, fontProviders } from "astro/config";
 import tailwindcss from "@tailwindcss/vite";
 import mdx from "@astrojs/mdx";
+import mermaid from "astro-mermaid";
 import sitemap from "@astrojs/sitemap";
 import { codeTheme } from "./src/lib/code-theme.ts";
 import { readdirSync, readFileSync } from "node:fs";
@@ -79,6 +80,18 @@ export default defineConfig({
   ],
 
   integrations: [
+    // Mermaid first, so it turns ```mermaid blocks into diagrams before Shiki
+    // highlights them as code. Rendered in the browser; colours come from the
+    // site's theme variables (see "Diagrams" in global.css), not Mermaid's themes.
+    mermaid({
+      theme: "base",
+      autoTheme: false,
+      enableLog: false,
+      mermaidConfig: {
+        fontFamily: "var(--font-sans)",
+        flowchart: { curve: "basis", padding: 16, nodeSpacing: 40, rankSpacing: 56, wrappingWidth: 260 },
+      },
+    }),
     mdx(),
     sitemap({
       filter: (page) => !page.includes("/404"),
