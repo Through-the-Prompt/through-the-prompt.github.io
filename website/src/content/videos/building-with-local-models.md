@@ -14,7 +14,7 @@ tags:
   - Ollama
   - LLMs
 featured: false
-draft: false
+draft: true
 cover:
   src: "https://images.unsplash.com/photo-1668455199701-284281127a87"
   alt: "Abstract render of dark metallic curves with thin orange edges of light"
