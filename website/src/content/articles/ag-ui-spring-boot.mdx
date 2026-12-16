@@ -1,7 +1,7 @@
 ---
 title: "AG-UI: a protocol between agents and UIs, in Spring Boot"
-description: "What the AG-UI protocol is, why a chat UI needs more than a text stream, and how to emit AG-UI events from a Spring AI backend."
-pubDate: 2026-12-16
+description: "What the AG-UI protocol is, why a chat UI needs more than a text stream, and how we made our Spring AI chatbot an AG-UI agent: our own Agent, sources before the first token, errors in the stream, and a test with the official client."
+pubDate: 2026-12-17
 topics:
   - artificial-intelligence
   - engineering
@@ -18,29 +18,399 @@ featured: false
 draft: true
 ---
 
-{/* Outline. Replace the notes with the article; keep draft: true until it's ready, and set pubDate on publishing. */}
+{/* Before publishing: set pubDate and draft: false. Results measured with Llama 3.1 8B and nomic-embed-text on an M1 Pro with 32 GB, 16–17 Dec 2026. */}
 
-## Goal of this part
-- The backend speaks AG-UI, so any AG-UI client can drive it.
+## Where we are
 
-## The problem
-- Every chat UI invents its own streaming format: text chunks, then ad-hoc JSON for sources, tool calls and errors.
+After [part 5](../rag-chat-memory-spring-ai/), the backend holds conversations, answers from the documents, and returns its sources. To use it, though, you need `curl`, and a format we made up: `/api/ask/stream` sends a `sources` event and then `token` events. Any UI would have to learn exactly that.
+
+This part replaces the home-made format with a protocol: **AG-UI**. By the end, the backend is an AG-UI agent, and the official AG-UI client can hold a conversation with it, which is what the Angular app in part 7 will use.
+
+```mermaid
+flowchart TB
+    angular["<b>Angular</b><br/><small>Chat interface, AG-UI client</small>"]
+    spring["<b>Spring Boot + Spring AI</b><br/><small>Ingestion, retrieval, chat memory, AG-UI agent</small>"]
+    ollama["<b>Ollama</b><br/><small>Chat model and embedding model</small>"]
+    postgres["<b>PostgreSQL + pgvector</b><br/><small>Chunks, embeddings and conversations</small>"]
+
+    angular <-->|AG-UI over SSE| spring
+    spring <-->|HTTP| ollama
+    spring <-->|JDBC| postgres
+
+    classDef on stroke-width:2px
+    class spring on
+```
+
+The finished code is in the companion repository under the tag [`part-6`](https://github.com/Through-the-Prompt/local-rag-chatbot/tree/part-6).
+
+## Why a chat UI needs more than a text stream
+
+Streaming text is the easy part. A chat UI for an assistant needs to know more than the words:
+
+- **When a run starts and ends**, to show a spinner and enable the input again.
+- **What the backend is doing** while there's no text yet. With a local model, that can be several seconds, as we'll measure below.
+- **Data that isn't text**: our sources, and in other agents tool calls and their results.
+- **Errors**, in a form the UI can show, instead of a connection that just stops.
+
+Every project that streams from a model ends up inventing events for these, as we did in part 4. Then every UI has to be written against that one backend.
 
 ## What AG-UI is
-- An open, event-based protocol between agents and user interfaces, over HTTP with server-sent events.
-- The events we use: run started/finished/error, text message start/content/end, tool call start/args/end, state snapshot/delta. Check the current spec and event names when writing.
-- How a run maps to our chatbot: one question = one run.
 
-## Implementing it in Spring
-- There's a community Java SDK with Spring integrations (checked 16 Dec 2026): com.ag-ui.community:ag-ui-spring-ai-webmvc-boot-starter 2.0.0 (Spring AI 2.x, Boot 4.2), plus a WebFlux variant. It adapts a ChatClient into an AG-UI Agent served at /agent. Source: github.com/ag-ui-protocol/ag-ui, sdks/community/java/spring.
-- Plan: use the starter, but explain the events it emits (curl output), and show where we customise it: sources as state, our RAG ChatClient instead of the default one.
-- Request model: thread ID, run ID, messages.
-- An SSE endpoint that maps the ChatClient Flux to AG-UI events: start, content deltas, end.
-- Sources as state (snapshot when retrieval is done), so the UI can show them before the answer finishes.
-- Errors as RUN_ERROR instead of a broken stream.
+[AG-UI](https://docs.ag-ui.com) is an open protocol for exactly this: how an agent backend and a user interface talk. It's small:
+
+- **The client starts a run** with one HTTP `POST`. The body is a `RunAgentInput`: a `threadId` (the conversation), a `runId` (this run), the `messages` so far, and optionally `tools`, `context` and `state`.
+- **The agent answers with a stream of events**, as server-sent events. Each event is a JSON object with a `type`.
+
+The protocol defines a few dozen event types, in groups:
+
+- **Lifecycle:** `RUN_STARTED`, `RUN_FINISHED`, `RUN_ERROR`, plus `STEP_STARTED` and `STEP_FINISHED` for named steps within a run.
+- **Text:** `TEXT_MESSAGE_START`, then one `TEXT_MESSAGE_CONTENT` per piece of text, then `TEXT_MESSAGE_END`.
+- **Tool calls:** `TOOL_CALL_START`, `_ARGS`, `_END` and `_RESULT`.
+- **State:** `STATE_SNAPSHOT` (the whole state) and `STATE_DELTA` (a JSON Patch), for data that agent and UI share.
+- **Others** for reasoning, activity, raw and custom events.
+
+A client library reads the stream, checks that the events come in a valid order, and keeps the conversation and the state up to date. The UI listens to that.
+
+Our chatbot maps onto it simply: **one question is one run**, the thread is the conversation, the answer is a text message, and the sources are state.
+
+## The Spring starter
+
+There's a community Java SDK for AG-UI with Spring Boot starters, published under `com.ag-ui.community`. We use the one for Spring AI on Spring MVC:
+
+<CodeBlock title="pom.xml (added)">
+```xml
+<dependency>
+    <groupId>com.ag-ui.community</groupId>
+    <artifactId>ag-ui-spring-ai-webmvc-boot-starter</artifactId>
+    <version>2.0.0</version>
+</dependency>
+```
+</CodeBlock>
+
+The core of the SDK is one interface:
+
+<CodeBlock title="com.agui.community.core.agent.Agent">
+```java
+@FunctionalInterface
+public interface Agent {
+    Flow.Publisher<Event> run(RunAgentInput input);
+}
+```
+</CodeBlock>
+
+The starter turns every `Agent` bean into an endpoint: `POST /agent/{bean name}`, and plain `POST /agent` if there's only one. If you don't define an agent at all, it creates one from Spring AI's `ChatClient.Builder`, called `SpringAiAgent`. That gives you an AG-UI endpoint over your chat model with no code at all.
+
+### Why we don't use the ready-made agent
+
+We read the source of `SpringAiAgent` before using it, and it doesn't fit this backend, for three reasons:
+
+1. **It's stateless.** It builds the prompt from the `messages` the client sends. That's the usual AG-UI approach, but our conversations live on the server since part 5, and the follow-up rewriting depends on that.
+2. **It doesn't pass the thread ID on.** Our memory advisor needs a conversation ID. Without one, every user would share a single conversation.
+3. **It knows nothing about our sources.** It maps the model's text and tool calls to events, and our sources are neither.
+
+It's a good default for a plain chat over a model, with or without tools. For a RAG pipeline with its own memory, writing the `Agent` ourselves is less work than bending it.
+
+## Our agent
+
+`RagAgent` answers each run with the same pipeline as `/api/ask`. Its bean name, `rag`, makes the endpoint `POST /agent/rag`.
+
+<CodeBlock title="agui/RagAgent.java (excerpt)">
+```java
+@Component("rag")
+class RagAgent implements Agent {
+
+    @Override
+    public Flow.Publisher<Event> run(RunAgentInput input) {
+        return JdkFlowAdapter.publisherToFlowPublisher(events(input));
+    }
+
+    Flux<Event> events(RunAgentInput input) {
+        String threadId = input.threadId();
+        String runId = input.runId();
+        return Flux.concat(
+                        Flux.just(new RunStartedEvent(threadId, runId)),
+                        Flux.defer(() -> {
+                            // Check the input first: a bad run ends with RUN_ERROR, no step.
+                            String conversationId = conversationId(threadId);
+                            String question = question(input);
+                            return Flux.concat(
+                                    Flux.just(new StepStartedEvent("search")),
+                                    answer(conversationId, question));
+                        }),
+                        Flux.just(new RunFinishedEvent(threadId, runId)))
+                .onErrorResume(e -> Flux.just(new RunErrorEvent(describe(e))));
+    }
+}
+```
+</CodeBlock>
+
+The SDK uses the JDK's own `Flow.Publisher`, so its core needs no reactive library. Spring AI streams with Reactor's `Flux`, and Reactor's `JdkFlowAdapter` converts between them.
+
+Three decisions are in those lines:
+
+- **The thread ID is the conversation ID.** The official client makes up a UUID for each thread, which is exactly what our memory table expects. Anything else ends the run with `RUN_ERROR`.
+- **Only the newest user message is answered.** The client sends the whole conversation on every run; we use just its last question, because the server already remembers the rest. A client therefore can't rewrite history. For this chatbot that's fine, and it keeps one source of truth.
+- **Every failure becomes a `RUN_ERROR`.** `onErrorResume` turns any exception into a final event with a message for the user, instead of a stream that breaks off.
+
+### The answer as events
+
+The answer itself is the `ChatClient` call from part 5, with the model's stream turned into text events:
+
+<CodeBlock title="agui/RagAgent.java (excerpt)">
+```java
+private Flux<Event> answer(String conversationId, String question) {
+    String messageId = UUID.randomUUID().toString();
+    return Flux.create(sink -> {
+        AtomicReference<List<Source>> sources = new AtomicReference<>(List.of());
+        AtomicBoolean started = new AtomicBoolean(false);
+        StringBuilder text = new StringBuilder();
+
+        // Called by the RetrievalListener advisor, before the model is.
+        Consumer<List<Source>> onRetrieved = found -> {
+            sources.set(found);
+            sink.next(new StepFinishedEvent("search"));
+            sink.next(new StateSnapshotEvent(Map.of("sources", found)));
+        };
+
+        Disposable model = chatClient.prompt()
+                .advisors(memoryAdvisor, ragAdvisor, retrievalListener)
+                .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId)
+                        .param(RetrievalListener.ON_RETRIEVED, onRetrieved))
+                .user(question)
+                .stream()
+                .chatClientResponse()
+                .subscribe(
+                        response -> {
+                            String delta = textOf(response);
+                            if (delta.isEmpty()) {          // AG-UI requires a non-empty delta
+                                return;
+                            }
+                            if (started.compareAndSet(false, true)) {
+                                sink.next(new TextMessageStartEvent(messageId, Role.ASSISTANT));
+                            }
+                            text.append(delta);
+                            sink.next(new TextMessageContentEvent(messageId, delta));
+                        },
+                        sink::error,
+                        () -> {
+                            // (a TEXT_MESSAGE_START here too if the model sent no text)
+                            sink.next(new TextMessageEndEvent(messageId));
+                            // Now the whole answer is known, so are its citations.
+                            sink.next(new StateSnapshotEvent(
+                                    Map.of("sources", Answers.markCited(sources.get(), text.toString()))));
+                            sink.complete();
+                        });
+
+        // The client went away: stop the model call, so Ollama stops generating.
+        sink.onDispose(model);
+    });
+}
+```
+</CodeBlock>
+
+The sources go out twice. First as soon as they're found, all marked `cited: false`. Then again once the answer is complete, with the cited ones marked. That fixes a limit of part 4's stream, where every source said `cited: false` until the client worked it out itself.
+
+## Sources before the first token
+
+That `onRetrieved` callback needs explaining, because it wasn't the first version. The first version did what part 4 did: it took the sources from the first piece of the answer, because that's where Spring AI's RAG advisor hands them over. Then we timed it with the official client:
+
+- The first answer started after 4.7 seconds.
+- A follow-up started after 8.7 seconds.
+
+Ollama's own log showed why. The model processed new prompt text at about **175 tokens per second**, and generated at about 19. Our prompts are 900 to 1,300 tokens: four chunks of documentation, the rules, the history. Reading that takes the model several seconds before it writes a word. With the sources tied to the first token, the UI would show nothing at all for that time, although retrieval had finished long before.
+
+So we added a small advisor that runs between retrieval and the model:
+
+<CodeBlock title="rag/RetrievalListener.java (excerpt)">
+```java
+public final class RetrievalListener implements BaseAdvisor {
+
+    /** Advisor parameter: a Consumer<List<Source>> to call with the sources. */
+    public static final String ON_RETRIEVED = "ragchat_on_retrieved";
+
+    @Override
+    public ChatClientRequest before(ChatClientRequest request, AdvisorChain chain) {
+        if (request.context().get(ON_RETRIEVED) instanceof Consumer<?> callback) {
+            ((Consumer<List<Source>>) callback).accept(Answers.sources(request.context()));
+        }
+        return request;
+    }
+    // after() returns the response unchanged; getOrder() returns the order it was given
+}
+```
+</CodeBlock>
+
+<CodeBlock title="rag/RagConfig.java (added)">
+```java
+@Bean
+RetrievalListener retrievalListener(RetrievalAugmentationAdvisor ragAdvisor) {
+    return new RetrievalListener(ragAdvisor.getOrder() + 1);
+}
+```
+</CodeBlock>
+
+The RAG advisor puts the retrieved documents in the request's context. An advisor ordered right after it finds them there, before the request reaches the model. The callback goes in as an advisor parameter, so each run gets its own.
+
+The result, for ten questions this setup had never been asked:
+
+<CodeBlock title="Time to the sources, to the first token, and to the end of the answer">
+```text
+Sources   First token   Done    Question
+0.04 s      2.38 s       5.5 s  What does the OpenAI-compatible endpoint of Ollama look like?
+0.07 s      3.72 s       4.1 s  Which command lists the models I have downloaded in Ollama?
+0.06 s      2.82 s       5.6 s  Is there a way to run LM Studio without its window, on a server?
+0.04 s      3.83 s      13.0 s  What is the loop that most AI agents run?
+0.04 s      3.88 s      10.6 s  What do I change in the OpenAI Python SDK to talk to LM Studio?
+0.07 s      1.19 s       2.4 s  What are the hardware requirements for LM Studio on Windows?
+0.06 s      3.36 s       4.9 s  Where does the drop-in compatibility with OpenAI stop for Ollama?
+0.04 s      3.59 s      11.4 s  How do I find and download a model in LM Studio?
+0.07 s      0.56 s       1.9 s  When should I pick LM Studio over Ollama?
+0.04 s      3.06 s       3.9 s  How do I check which models LM Studio has loaded right now?
+
+Median: sources 0.06 s, first token 3.4 s, done 5.5 s
+```
+</CodeBlock>
+
+The sources now arrive in about 0.06 seconds, and the first token a median of 3.4 seconds later. That gap is what a UI can fill with "Searching… found 4 sources" instead of an empty bubble.
+
+### A trap when measuring
+
+The first time we timed this, most first tokens came after 0.16 seconds. That looked great and was wrong. We had asked the same ten questions a few minutes earlier, and Ollama keeps a cache of recent prompts. Its log said `updating prompt cache`, and the timings showed it processing a single new token instead of a thousand. A repeated question is answered from that cache.
+
+The same thing had affected part 4, where the first streamed event "took about 0.3 seconds". That was the same question asked three times. We've corrected it there: for new questions it's 0.3 to 3.6 seconds. When you measure a local model, ask it things it hasn't just seen.
+
+The fast cases in the table above (0.56 s and 1.19 s) are real, though. Those questions retrieved the same chunks, in the same order, as an earlier one, so the start of the prompt was already in the cache.
 
 ## Testing the stream
-- curl -N with a sample request; annotated output.
 
-## End state
-- Tag part-6: an AG-UI endpoint.
+With the app running, one run with `curl`:
+
+<CodeBlock title="Start a run">
+```bash
+curl -N http://localhost:8080/agent/rag \
+  -H "Content-Type: application/json" \
+  -d '{
+    "threadId": "de42ca4b-194c-4b96-a501-af56796f95e6",
+    "runId": "run-1",
+    "messages": [{ "id": "m1", "role": "user", "content": "Which port does LM Studio'\''s server listen on?" }]
+  }'
+```
+</CodeBlock>
+
+<CodeBlock title="The events (URLs and IDs shortened, most text events left out)">
+```text
+data: {"type":"RUN_STARTED","threadId":"de42ca4b-…","runId":"run-1"}
+
+data: {"type":"STEP_STARTED","stepName":"search"}
+
+data: {"type":"STEP_FINISHED","stepName":"search"}
+
+data: {"type":"STATE_SNAPSHOT","snapshot":{"sources":[
+        {"n":1,"title":"Running AI locally with LM Studio","section":"Without the desktop app","url":"…","score":0.662,"cited":false},
+        {"n":2,"title":"Running AI locally with LM Studio","section":"Where the drop-in stops","url":"…","score":0.635,"cited":false},
+        {"n":3,"title":"Running AI locally with LM Studio","section":"LM Studio speaks OpenAI","url":"…","score":0.634,"cited":false},
+        {"n":4,"title":"Running AI locally with LM Studio","section":"Install LM Studio","url":"…","score":0.632,"cited":false}]}}
+
+data: {"type":"TEXT_MESSAGE_START","messageId":"368e363c-…","role":"assistant"}
+
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"368e363c-…","delta":"According"}
+
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"368e363c-…","delta":" to"}
+
+…
+
+data: {"type":"TEXT_MESSAGE_END","messageId":"368e363c-…"}
+
+data: {"type":"STATE_SNAPSHOT","snapshot":{"sources":[ … {"n":3, … ,"cited":true}, … ]}}
+
+data: {"type":"RUN_FINISHED","threadId":"de42ca4b-…","runId":"run-1"}
+```
+</CodeBlock>
+
+That answer was 18 `TEXT_MESSAGE_CONTENT` events: "According to [3], the local server listens on `http://localhost:1234`." The second snapshot marks source 3 as cited.
+
+### With the official client
+
+`curl` shows what we send. Whether it's valid AG-UI is for a real client to judge. `@ag-ui/client` (version 1.0.5) is the TypeScript client that part 7 will use. Its `HttpAgent` checks the order of the events as it applies them. To be sure it really does, we pointed it at a fake server that sends text before `TEXT_MESSAGE_START`. It refused, with "Cannot send 'TEXT_MESSAGE_CONTENT' event: No active text message found". The repository has a small script around it, in `scripts/ag-ui-client`:
+
+<CodeBlock title="scripts/ag-ui-client/chat.mjs (excerpt)">
+```js
+const agent = new HttpAgent({ url: "http://localhost:8080/agent/rag" });
+
+for (const question of questions) {
+  agent.addMessage({ id: crypto.randomUUID(), role: "user", content: question });
+  await agent.runAgent({}, {
+    onStepStartedEvent: ({ event }) => console.log(`step started: ${event.stepName}`),
+    onStateSnapshotEvent: ({ event }) => { /* print event.snapshot.sources */ },
+    onTextMessageContentEvent: ({ event }) => process.stdout.write(event.delta),
+    onRunErrorEvent: ({ event }) => console.log(`error: ${event.message}`),
+  });
+}
+```
+</CodeBlock>
+
+<Terminal title="Two questions in one conversation" commands={["cd scripts/ag-ui-client", "npm install", "npm run chat -- \"How can my Java app talk to Ollama through an OpenAI client library?\" \"And is that also possible with LM Studio?\""]} />
+
+<CodeBlock title="Output (sources shortened)">
+```text
+thread cfbb6280-9052-4239-9e81-a658a3b003ae
+
+> How can my Java app talk to Ollama through an OpenAI client library?
+  270 ms  step started: search
+ 1165 ms  step finished: search
+ 1181 ms  [1]  Running AI locally with Ollama › Ollama speaks OpenAI (0.792)
+          … 3 more
+ 3950 ms  The documents don't cover that.
+ 4217 ms  done
+
+> And is that also possible with LM Studio?
+   18 ms  step started: search
+  960 ms  step finished: search
+  961 ms  [1]  Running AI locally with LM Studio › Drop-in for frameworks (0.764)
+          … 3 more
+ 5332 ms  Yes, it is possible to point OpenAI-based tools at LM Studio. To do this,
+          you need to change two settings: …
+15292 ms  done
+```
+</CodeBlock>
+
+The client accepted every event. It kept the four messages of the conversation and the sources as its state, and the server remembered the same four messages under the client's thread ID. The follow-up was searched as "How can my Java app talk to LM Studio through an OpenAI client library?", rewritten as in part 5. That rewrite is why the second search step took about 0.9 seconds: 883 milliseconds of it were the rewrite.
+
+The answers show the same strengths and weaknesses as in part 5:
+
+- **The first question was declined.** The documents show Python and `curl`, not Java, and "if the sources don't answer the question, say so" means exactly that.
+- **The follow-up was right, but cited nothing,** and its last sentence mixed up Ollama and LM Studio.
+
+The protocol carries what the model writes; it doesn't make it better.
+
+## When things go wrong
+
+Every failure ends the run with one event the UI can show:
+
+<CodeBlock title="Errors, as they arrived">
+```text
+threadId isn't a UUID       →  RUN_ERROR  "threadId must be a UUID"
+no user message in the run  →  RUN_ERROR  "The run has no user message to answer."
+Ollama not running          →  RUN_ERROR  "Can't reach Ollama. Is it running? Start the app, or run: ollama serve"
+```
+</CodeBlock>
+
+For the last one, we started a second instance of the app pointed at a port where nothing listens. The `RUN_ERROR` came within a second.
+
+Two cases never become a run, and get plain HTTP errors from the starter: a body that isn't a `RunAgentInput` gets a 400, and an unknown agent, such as `/agent/nope`, a 404.
+
+### When the client goes away
+
+The starter streams with Spring's `SseEmitter`, created without a timeout. So a run lasts as long as the model takes, and stopping it when nobody is listening anymore matters even more. The starter notices a disconnect when sending the next event fails, and cancels its subscription. Our `sink.onDispose(model)` passes that on to the model call.
+
+We cut off a run after five seconds: the client had received 59 text events, and Ollama's log showed it cancelling the request after generating 63 tokens.
+
+One side effect: memory saves the question before the answer, so a run that's cut off leaves a question without an answer in the conversation. The next follow-up is still rewritten from it, which is what you'd want.
+
+## Where we are now
+
+The backend is an AG-UI agent at `POST /agent/rag`. It sends the run's progress, its sources within a tenth of a second, the answer as it's written, the cited sources at the end, and a readable error when something fails. The official client accepts the stream and holds the conversation.
+
+The old `/api/ask` and `/api/ask/stream` endpoints stay, for `curl` and for tests.
+
+In part 7 we build the chat UI on this in Angular, with signals: messages that stream in, sources you can click, a stop button, and a "searching" state that finally has something to show.
