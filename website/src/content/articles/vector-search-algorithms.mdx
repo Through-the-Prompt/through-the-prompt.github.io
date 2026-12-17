@@ -28,6 +28,24 @@ With 25 chunks, as in [the RAG series](../rag-ingestion-spring-ai-pgvector/), yo
 
 Vector indexes solve this. This article covers the five you'll come across most: flat, LSH, IVF, HNSW and DiskANN. You won't need any maths beyond "the distance between two points."
 
+## Dense and sparse vectors
+
+Not every vector looks the same. There are two kinds, and they're searched in different ways.
+
+**Dense vectors** are what an embedding model produces: a few hundred to a few thousand numbers, almost none of them zero. No single number means anything on its own; together they capture what the text is *about*. That's why "how do I reset my password" can match a chunk titled "Account recovery", even though they share no words.
+
+**Sparse vectors** have one slot per word in a vocabulary, so tens of thousands of slots, and nearly all of them are zero. Only the words that appear in the text get a value, weighted by how important they are. Classic keyword search (BM25) works this way, and so do learned models like SPLADE, which also fill in a few related words the text didn't use.
+
+| | Dense | Sparse |
+|---|---|---|
+| **Good at** | Meaning, paraphrases, synonyms | Exact terms: names, error codes, product IDs |
+| **Weak at** | Rare words and exact identifiers | Different words for the same idea |
+| **Searched with** | The indexes in this article | An inverted index: a list of chunks per word, as in a search engine |
+
+Many RAG systems use both, called **hybrid search**: run a dense search and a sparse search, then merge the two result lists. A common way to merge them is reciprocal rank fusion, which rewards chunks that rank high in either list. pgvector has a `sparsevec` type for sparse vectors, and Postgres's built-in full-text search covers keyword matching.
+
+The rest of this article is about dense vectors, since that's where the interesting index structures are.
+
 ## What "close" means
 
 Before an index can find the nearest vectors, it needs a way to measure distance. There are three common ones:
@@ -208,5 +226,6 @@ To tune, take a sample of real questions, run each with flat search to get the e
 ## Takeaways
 
 - Vector search finds the chunks closest to a question. Flat search is exact; every index trades a little recall for a lot of speed.
+- Dense vectors capture meaning, sparse vectors capture exact words. Hybrid search combines both.
 - LSH buckets by hash, IVF by cluster, HNSW and DiskANN walk a graph. For RAG today, HNSW is the default and DiskANN is for when memory runs out.
 - Each index has one or two knobs that matter. Measure recall against flat search on your own questions before you change them.
