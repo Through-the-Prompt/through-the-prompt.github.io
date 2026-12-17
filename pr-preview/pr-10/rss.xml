@@ -7,6 +7,14 @@
     <description>Articles and videos on AI systems, software engineering and the trade-offs that show up in production.</description>
     <language>en</language>
     <item>
+      <title>How vector search finds things fast: flat, LSH, IVF, HNSW and DiskANN</title>
+      <link>https://through-the-prompt.github.io/pr-preview/pr-10/articles/vector-search-algorithms/</link>
+      <guid>https://through-the-prompt.github.io/pr-preview/pr-10/articles/vector-search-algorithms/</guid>
+      <description>A plain-language guide to the indexes behind RAG retrieval: what each one does, the knobs that matter, and how to choose between them.</description>
+      <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Article</category>
+    </item>
+    <item>
       <title>Beyond the chatbot: understanding the age of AI agents</title>
       <link>https://through-the-prompt.github.io/pr-preview/pr-10/articles/understanding-ai-agents/</link>
       <guid>https://through-the-prompt.github.io/pr-preview/pr-10/articles/understanding-ai-agents/</guid>
