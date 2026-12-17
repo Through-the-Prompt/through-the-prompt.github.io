@@ -7,6 +7,14 @@
     <description>Articles and videos on AI systems, software engineering and the trade-offs that show up in production.</description>
     <language>en</language>
     <item>
+      <title>Prompt injection, explained for engineers</title>
+      <link>https://through-the-prompt.github.io/articles/prompt-injection-explained/</link>
+      <guid>https://through-the-prompt.github.io/articles/prompt-injection-explained/</guid>
+      <description>Why a language model can't tell your instructions from an attacker's, what real attacks look like, and the defences that actually hold.</description>
+      <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Article</category>
+    </item>
+    <item>
       <title>How vector search finds things fast: flat, LSH, IVF, HNSW and DiskANN</title>
       <link>https://through-the-prompt.github.io/articles/vector-search-algorithms/</link>
       <guid>https://through-the-prompt.github.io/articles/vector-search-algorithms/</guid>
