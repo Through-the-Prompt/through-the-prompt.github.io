@@ -1,0 +1,263 @@
+---
+title: "How to evaluate your RAG chatbot"
+description: "Golden datasets, retrieval metrics, faithfulness and LLM-as-judge: how to tell whether a retrieval-augmented chatbot is actually good, and keep it that way as you change it."
+pubDate: 2026-12-17
+topics:
+  - artificial-intelligence
+  - engineering
+format: deep-dive
+tags:
+  - RAG
+  - Evaluation
+  - LLM-as-judge
+  - Testing
+featured: false
+draft: false
+related:
+  - vector-search-algorithms
+  - rag-retrieval-spring-ai
+  - evaluating-local-rag
+---
+
+## "It worked when I tried it"
+
+Every RAG chatbot passes the demo. You ask it five questions you know the documents answer, it answers them, and it cites its sources. It feels done.
+
+Then you change the chunk size, or swap the embedding model, or reword the system prompt, and you ask the same five questions. They still look fine. But did the sixth question, the one you didn't think to ask, just break?
+
+You can't tell by reading answers. Language models write fluent, confident text whether they're right or not, so a wrong answer and a right one look the same at a glance. What you need is the same thing you'd want for any other code: a set of tests you can run after every change, with numbers you can compare.
+
+For RAG that's called **evaluation**, or **evals**. This article covers what to measure, how to measure it, and where the tools help. It's a companion to the site's RAG series, whose chatbot runs on Spring AI, Ollama and pgvector, but the ideas apply to any stack.
+
+## Two halves, two ways to fail
+
+A RAG chatbot does two jobs in a row: it **retrieves** chunks of your documents, then it **generates** an answer from them. Each job fails in its own way, and you need to tell them apart, because the fixes are different.
+
+- **Retrieval fails** when the chunk that holds the answer never reaches the model. No prompt can fix that. The model either says it doesn't know, or worse, answers from what it half-remembers.
+- **Generation fails** when the right chunk was there but the model ignored it, misread it, mixed in facts that aren't in it, or answered a different question.
+
+TruLens calls the checks for this the [RAG triad](https://trulens.org/getting_started/core_concepts/rag_triad): one check on each edge between the question, the retrieved context and the answer.
+
+```mermaid
+flowchart TB
+    Q(["<b>Question</b>"]) -- "<b>Context relevance</b><br/><small>did we fetch the right chunks?</small>" --> C["<b>Retrieved chunks</b>"]
+    C -- "<b>Faithfulness</b><br/><small>is every claim in the chunks?</small>" --> A(["<b>Answer</b>"])
+    A -. "<b>Answer relevance</b><br/><small>does it answer the question?</small>" .-> Q
+    class C on
+```
+
+If all three hold, the answer is about the question, it's built from the right material, and it doesn't add anything the material doesn't say. That's most of what "good" means for a RAG chatbot. Correctness against a known answer and refusing when the documents don't cover the question make up the rest.
+
+## Start with a golden dataset
+
+Every metric below needs the same thing first: a list of questions with what you expect for each. This is usually called a **golden dataset**, and it's the part that matters most. A clever metric on ten lazy questions tells you less than a simple metric on fifty good ones.
+
+A row holds:
+
+- **The question**, written the way a real user would ask it, typos and vagueness included.
+- **The expected sources**: the document or section that should answer it. This is what makes retrieval measurable.
+- **A reference answer** (optional): a short, correct answer, for checks that compare against one.
+- **Whether it should be refused**: questions your documents don't cover, where the right answer is "I don't know."
+
+<CodeBlock title="golden.jsonl">
+```json
+{"question": "Which port does LM Studio's server listen on?", "sources": ["running-ai-locally-with-lm-studio#lm-studio-speaks-openai"], "reference": "1234 by default.", "refuse": false}
+{"question": "How do I configure Kafka consumer groups?", "sources": [], "reference": null, "refuse": true}
+```
+</CodeBlock>
+
+Where the questions come from matters more than how many there are.
+
+- **Real questions beat invented ones.** If the chatbot has users, their logs are the best source. If not, ask a colleague who didn't write the documents to try it; they ask differently from you.
+- **Cover the shapes, not just the topics.** Include one-word questions, questions that need two sections combined, questions with the answer in a table, follow-ups that only make sense after an earlier turn, and questions that use different words from the documents ("reset password" against a section titled "Account recovery").
+- **Include questions it should refuse.** Off-topic questions, and near misses: a question about a feature right next to one the documents describe, which tempts the model to fill the gap from memory. A chatbot that answers everything confidently is worse than one that knows its limits.
+- **Synthetic questions are a start, not a finish.** Tools like Ragas can [generate a test set from your documents](https://docs.ragas.io/en/stable/concepts/test_data_generation/rag/) with a language model. That's a quick way to reach a few hundred rows, but generated questions tend to reuse the document's own wording, which makes retrieval look better than it is. Read them, delete the bad ones, and mix in real ones.
+
+Twenty to fifty questions is enough to start. The RAG series began with sixteen: ten the documents answer and six they don't. That was enough to pick its top K and similarity threshold from numbers instead of guesses.
+
+## Measure retrieval first, without a language model
+
+Retrieval is the easier half to measure, and the most useful to measure first, because it's **deterministic and cheap**: no language model is involved, so the same question gives the same score every time, and a run over fifty questions takes seconds.
+
+With expected sources in your golden dataset, run each question through the retriever and look at where the expected source landed. Four numbers cover most needs:
+
+- **Hit rate at K** (often called recall@K when there's one expected source): did the expected source appear in the top K at all? This is the one to watch. If it's not in the top K, the model never sees it.
+- **Precision at K**: what share of the K chunks were relevant? Low precision means the prompt is padded with noise, which costs tokens and can distract the model.
+- **Mean reciprocal rank** (MRR): one divided by the rank of the first relevant chunk, averaged over questions. A hit at rank 1 scores 1, rank 2 scores 0.5, rank 3 scores 0.33, a miss scores 0. It rewards putting the answer near the top.
+- **nDCG** (normalised discounted cumulative gain) is the grown-up version of MRR for when several chunks are relevant to different degrees. Useful with graded relevance labels; overkill for a first test set.
+
+Here's what that looks like on real numbers. In the series, the ten answerable questions found their expected section at these ranks:
+
+<CodeBlock title="Ranks of the expected section, ten answerable questions">
+```text
+rank   1  1  1  2  3  1  1  3  2  1
+
+hit rate @1   6/10 = 0.60
+hit rate @4  10/10 = 1.00
+MRR          (1+1+1+0.5+0.33+1+1+0.33+0.5+1) / 10 = 0.77
+```
+</CodeBlock>
+
+Hit rate at 4 is perfect, so a top K of 4 is safe. Hit rate at 1 is only 0.6, so sending just the best chunk would lose four answers in ten. MRR of 0.77 says the answer is usually near the top but often not first, so a re-ranker would have room to help.
+
+One thing that trips people up: this recall is not the recall from [the vector search article](../vector-search-algorithms/). Index recall asks whether an approximate index returned the same chunks as an exact search. Retrieval recall asks whether those chunks contain the answer. An index with perfect recall can still return the wrong chunks, if the chunking or the embedding model is off. Measure both, but this one is the one users feel.
+
+### When you have no expected sources
+
+Labelling sources takes effort. If you only have questions and reference answers, Ragas's [context recall](https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/context_recall/) splits the reference answer into claims and asks a language model whether the retrieved chunks support each one. Its [context precision](https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/context_precision/) asks the model whether each chunk is relevant, then rewards rankings that put relevant chunks first. Both work, but now there's a model in the loop, with the costs and caveats covered below. Ragas also has ID-based and string-matching versions of both, which need no model if you can label sources.
+
+## Then measure generation
+
+Generation is harder, because the output is free text. There are three questions to ask of every answer.
+
+### Is it faithful to the sources?
+
+**Faithfulness** (TruLens calls it **groundedness**) asks whether everything the answer claims is backed by the retrieved chunks. It doesn't ask whether the answer is *true*; it asks whether the answer stayed inside its material. That's the property that makes RAG worth building.
+
+The common recipe, used by [Ragas](https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/faithfulness/) and described in the [Ragas paper](https://arxiv.org/abs/2309.15217), has three steps:
+
+1. Split the answer into individual claims.
+2. For each claim, ask whether the retrieved context supports it.
+3. Score: supported claims divided by all claims.
+
+An answer with four claims, three supported, scores 0.75. The unsupported one is usually exactly the hallucination you want to find, so log it, not just the score.
+
+Step 2 doesn't need a large model. It's a narrow yes-or-no task, and small models trained for it do well:
+
+- **[Bespoke-MiniCheck](https://ollama.com/blog/reduce-hallucinations-with-bespoke-minicheck)** is a 7B fact-checking model you can run in Ollama. Give it a document and a claim, and it answers Yes or No. Spring AI's `FactCheckingEvaluator` documentation suggests it as a cheap judge.
+- **Vectara's HHEM** is a small classifier for the same job, which Ragas offers as `FaithfulnesswithHHEM`. It runs on a CPU.
+
+For a local chatbot that's convenient: the whole evaluation can run on the same machine as the chatbot, with no API key.
+
+### Does it answer the question?
+
+**Answer relevance** checks that the answer addresses what was asked. An answer can be perfectly faithful and still useless: ask about LM Studio's port and get an accurate paragraph about its model browser.
+
+Ragas measures this [in a roundabout way](https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/answer_relevance/): a model writes a few questions that the answer would fit, and the score is how similar those are to the real question. The documentation is clear that this says nothing about factual accuracy. A confident wrong answer to the right question scores well. Pair it with faithfulness, never use it alone.
+
+### Is it right, and does it refuse when it should?
+
+With reference answers, you can check **correctness** directly: does the answer agree with the reference? For short factual answers a language model comparing the two works well. For answers with a single checkable fact, like a port number or a command, plain string matching is better: cheaper, exact, and never wrong about itself.
+
+Refusals deserve their own score, split in two:
+
+- **Correct refusals**: of the questions that should be refused, how many were?
+- **False refusals**: of the questions the documents answer, how many got "I don't know"?
+
+A chatbot can game either one alone. Refusing everything is perfectly safe; answering everything never falsely refuses. You want both numbers, and you want to see them move together when you change the similarity threshold. In the series, the system prompt makes the model use one fixed sentence when the documents don't cover a question, so detecting a refusal is a string comparison, not a judgement call. If you control the prompt, do the same.
+
+## Cheap checks before clever ones
+
+Before reaching for a language model to grade answers, run the checks that code can do on its own. They catch a surprising share of regressions, and they never disagree with themselves.
+
+- **Citations exist and are valid.** If the prompt asks for `[1]`-style citations, check that every answer has at least one and that every number refers to a chunk that was actually sent.
+- **The refusal sentence**, as above.
+- **Required facts appear.** For "Which port?", the answer must contain `1234`.
+- **Forbidden content doesn't.** No system prompt in the output, no URL that wasn't in the sources.
+- **Length and latency stay in bounds.** A prompt change that doubles the answer length or the time to first token is a regression too.
+
+Use model-graded checks for what's left: the things that really need reading comprehension.
+
+## LLM-as-judge, and how not to fool yourself
+
+Most of the generation metrics above use a language model to grade another language model. That's called **LLM-as-judge**, and it works better than you might expect. The paper that popularised it, [Judging LLM-as-a-Judge](https://arxiv.org/abs/2306.05685) by Zheng et al., found that a strong model agreed with human preferences over 80% of the time, about as often as humans agree with each other.
+
+The same paper lists the ways judges go wrong:
+
+- **Position bias**: when comparing two answers, judges tend to prefer whichever comes first (or second, depending on the model).
+- **Verbosity bias**: longer answers get rated higher, even when they say no more.
+- **Self-enhancement bias**: a model tends to rate its own output, or its own family's, more kindly.
+- **Limited reasoning**: judges grading maths or logic can be misled by a confident wrong answer.
+
+Some habits that keep a judge honest:
+
+- **Ask yes-or-no questions, not scores out of ten.** "Is this claim supported by the document?" is a question a model answers consistently. "Rate this answer's quality from 1 to 10" is not, and the difference between a 6 and a 7 means nothing.
+- **One criterion per judge.** A prompt that checks faithfulness, tone and completeness at once gives you a muddled verdict. Three small judges are easier to trust and to debug.
+- **Ask for the reason before the verdict.** The model then commits to an argument before it picks an answer, and you get something to read when it fails.
+- **Swap the order** when comparing two answers, and count only verdicts that survive the swap.
+- **Use a different model as judge** from the one that answers, where you can.
+- **Check the judge against yourself.** Label thirty answers by hand, run the judge on them, and count how often you agree. If you agree much less often than humans agree with each other, which is roughly the 80% from the Zheng paper, fix the judge's prompt before you trust its numbers.
+
+That last one matters more than it sounds. Research on [validating LLM evaluators](https://arxiv.org/abs/2404.12272) by Shankar et al. found that people don't really know their criteria until they've graded some outputs: reading answers changes what you think "good" means. So grade some by hand first, write down what you were actually checking, and only then hand it to a judge.
+
+A note for local setups: an 8B chat model is a weaker judge than a frontier model, and it shows most on open-ended questions like "is this answer complete?" Narrow questions like "does this document support this claim?" suit it, and the purpose-built checkers above do better still. Whatever judge you use, the hand-labelled check tells you whether it's good enough.
+
+## The tools
+
+You don't need a framework to start; a loop over a JSON file and a few assertions go a long way. When you want more, these are the common choices:
+
+| Tool | Language | Good for |
+|---|---|---|
+| **[Ragas](https://docs.ragas.io)** | Python | The standard RAG metrics (faithfulness, context precision and recall, answer relevance), test set generation, and both LLM-based and model-free versions |
+| **[DeepEval](https://github.com/confident-ai/deepeval)** | Python | RAG and agent metrics written as pytest tests, so evals run like unit tests |
+| **[promptfoo](https://promptfoo.dev/docs/guides/evaluate-rag/)** | Node, YAML config | Comparing prompts and models side by side, with assertions such as `context-faithfulness`; works with any HTTP endpoint |
+| **[TruLens](https://trulens.org/getting_started/core_concepts/rag_triad)** | Python | The RAG triad, with tracing of each step of a running app |
+| **[Spring AI evaluators](https://docs.spring.io/spring-ai/reference/api/testing.html)** | Java | `RelevancyEvaluator` and `FactCheckingEvaluator` inside JUnit tests, using any chat model as judge |
+
+All the model-graded metrics in these tools take a configurable judge, so each of them can use a local model through Ollama. Ragas and DeepEval are Python, but they don't need your app to be: export the question, the retrieved chunks and the answer for each row as JSON, and evaluate that file.
+
+## A test set you can start with today
+
+Here's the smallest setup that's worth having, in the shape of the series' Spring Boot app. It runs the golden questions through the retriever and fails the build if the hit rate drops:
+
+<CodeBlock title="RetrievalEvalTest.java">
+```java
+@SpringBootTest
+class RetrievalEvalTest {
+
+    @Autowired VectorStore vectorStore;
+
+    @Test
+    void expectedSourcesAreRetrieved() {
+        List<GoldenQuestion> questions = GoldenQuestion.load("eval/golden.jsonl").stream()
+                .filter(q -> !q.refuse())
+                .toList();
+
+        int hits = 0;
+        double reciprocalRanks = 0;
+        for (GoldenQuestion q : questions) {
+            List<Document> chunks = vectorStore.similaritySearch(SearchRequest.builder()
+                    .query(q.question())
+                    .topK(4)
+                    .similarityThreshold(0.47)
+                    .build());
+
+            int rank = rankOfFirstExpected(chunks, q.sources());
+            if (rank > 0) {
+                hits++;
+                reciprocalRanks += 1.0 / rank;
+            } else {
+                System.out.println("MISS: " + q.question());
+            }
+        }
+
+        double hitRate = (double) hits / questions.size();
+        double mrr = reciprocalRanks / questions.size();
+        System.out.printf("hit rate @4 = %.2f, MRR = %.2f%n", hitRate, mrr);
+
+        assertThat(hitRate).isGreaterThanOrEqualTo(0.9);
+    }
+}
+```
+</CodeBlock>
+
+The answer side follows the same pattern: send each question through the chat endpoint, run the cheap checks (refusal sentence, citations, required facts), then a faithfulness judge on the rest. Spring AI's `RelevancyEvaluator` and `FactCheckingEvaluator` return a pass or fail for each answer, which fits straight into an assertion. The last part of the series builds this out with a local judge.
+
+A few habits make the numbers useful:
+
+- **Compare against the last run, not an ideal.** "Faithfulness 0.86" means little on its own. "Faithfulness dropped from 0.91 to 0.86 when I changed the chunk size" is a decision.
+- **Change one thing at a time.** Chunk size, embedding model, top K, prompt, chat model: change two and you won't know which one moved the score.
+- **Read the failures, not just the score.** Print every miss and every unsupported claim. Ten minutes of reading tells you more than a dashboard.
+- **Run the slow tests less often.** Retrieval metrics are fast enough for every build. Judge-based metrics on fifty questions with a local model can take minutes; run them before merging or nightly.
+- **Grow the set from production.** Every time a user hits a bad answer, add that question to the golden dataset with the answer you wanted. The set gets harder exactly where your chatbot is weak.
+- **Expect some noise.** Judge-based scores move a little between runs even with temperature 0. Set the chat model's temperature to 0 for evals, run twice when a result surprises you, and don't chase a change of a point or two.
+
+## Takeaways
+
+- Evaluate retrieval and generation separately: they fail differently and are fixed differently.
+- A golden dataset of real questions, expected sources and questions to refuse is the foundation. Start with twenty to fifty.
+- Retrieval metrics (hit rate, MRR) need no language model. They're fast, exact, and the first thing to automate.
+- Faithfulness checks that every claim is in the sources; answer relevance checks that it answers the question. Neither is enough alone.
+- Run cheap, deterministic checks first, and save LLM-as-judge for what needs reading.
+- A judge is only as good as its agreement with you. Label some answers by hand and measure it.
+- Small local judges such as Bespoke-MiniCheck handle faithfulness well, so the whole loop can run on your own machine.
