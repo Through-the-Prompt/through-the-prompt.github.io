@@ -1,0 +1,229 @@
+---
+title: "How vector search finds things fast: flat, LSH, IVF, HNSW and DiskANN"
+description: "A plain-language guide to the indexes behind RAG retrieval: what each one does, the knobs that matter, and how to choose between them."
+pubDate: 2026-12-17
+topics:
+  - artificial-intelligence
+  - engineering
+format: explainer
+tags:
+  - RAG
+  - Vector search
+  - HNSW
+  - pgvector
+featured: false
+draft: false
+related:
+  - rag-ingestion-spring-ai-pgvector
+  - rag-chatbot-local-ai-overview
+---
+
+## The problem
+
+Retrieval-augmented generation (RAG) begins with a search. Every chunk of your documents is turned into a vector: a list of a few hundred numbers that captures what the text is about. A question becomes a vector too, and retrieval means finding the chunks whose vectors are **closest** to it.
+
+With 25 chunks, as in [the RAG series](../rag-ingestion-spring-ai-pgvector/), you can just compare the question with every chunk. With ten million, comparing against every one takes too long for a chat that should answer in a second.
+
+Vector indexes solve this. This article covers the five you'll come across most: flat, LSH, IVF, HNSW and DiskANN. You won't need any maths beyond "the distance between two points."
+
+## Dense and sparse vectors
+
+Not every vector looks the same. There are two kinds, and they're searched in different ways.
+
+**Dense vectors** are what an embedding model produces: a few hundred to a few thousand numbers, almost none of them zero. No single number means anything on its own; together they capture what the text is *about*. That's why "how do I reset my password" can match a chunk titled "Account recovery", even though they share no words.
+
+**Sparse vectors** have one slot per word in a vocabulary, so tens of thousands of slots, and nearly all of them are zero. Only the words that appear in the text get a value, weighted by how important they are. Classic keyword search (BM25) works this way, and so do learned models like SPLADE, which also fill in a few related words the text didn't use.
+
+| | Dense | Sparse |
+|---|---|---|
+| **Good at** | Meaning, paraphrases, synonyms | Exact terms: names, error codes, product IDs |
+| **Weak at** | Rare words and exact identifiers | Different words for the same idea |
+| **Searched with** | The indexes in this article | An inverted index: a list of chunks per word, as in a search engine |
+
+Many RAG systems use both, called **hybrid search**: run a dense search and a sparse search, then merge the two result lists. A common way to merge them is reciprocal rank fusion, which rewards chunks that rank high in either list. pgvector has a `sparsevec` type for sparse vectors, and Postgres's built-in full-text search covers keyword matching.
+
+The rest of this article is about dense vectors, since that's where the interesting index structures are.
+
+## What "close" means
+
+Before an index can find the nearest vectors, it needs a way to measure distance. There are three common ones:
+
+- **Cosine distance** compares the *direction* of two vectors and ignores their length. It's the usual choice for text embeddings.
+- **Dot product** (inner product) is cosine with length taken into account. If your vectors are normalised (all the same length), it ranks results exactly the way cosine does, and it's a little faster.
+- **Euclidean distance** (L2) is the straight-line distance you know from school.
+
+Use the measure your embedding model was trained for. Its documentation says which one, and for most text models the answer is cosine. In pgvector these are the `<=>`, `<#>` and `<->` operators.
+
+## Flat search: check everything
+
+The simplest index is no index at all. You compare the question with every vector and keep the best few.
+
+- **Always exact.** It can't miss anything.
+- **No build step** and no memory beyond the vectors themselves.
+- **Slow at scale.** The time grows in step with the data: twice the vectors, twice the work.
+
+Up to tens of thousands of vectors, flat search is often fast enough, and it's the right place to start. It's also the yardstick for every other index: their results are measured against the exact answer that flat search gives.
+
+## The trade: approximate nearest neighbour
+
+Every other index on this page is an **approximate nearest neighbour** (ANN) index. It gives up a little accuracy for a great deal of speed.
+
+That accuracy is measured as **recall**: of the 10 truly closest chunks, how many did the index return? A recall of 0.95 means it found 9 or 10 of them on most queries. For RAG that's usually plenty, because the chunk an index misses is rarely the only one that answers the question, and the language model reads several chunks anyway.
+
+Each index below has knobs that move you along the same curve: more recall costs more time or memory, and less recall saves them.
+
+## LSH: hash similar things together
+
+**Locality-sensitive hashing** (LSH) is the oldest idea here. A normal hash function scatters similar inputs to unrelated places. LSH does the opposite: it's designed so that *similar vectors land in the same bucket*.
+
+A common version for cosine distance works like this:
+
+1. Draw a handful of random planes through the space.
+2. For each vector, write down which side of each plane it falls on: a `1` or a `0`. With 16 planes you get a 16-bit code, and that code is the bucket.
+3. At query time, compute the question's code and compare it only with the vectors in that bucket.
+
+Two vectors pointing in nearly the same direction fall on the same side of most planes, so they usually share a bucket. Usually, but not always: a plane can pass right between two close neighbours. To make up for that, LSH builds several hash tables with different random planes and checks the question's bucket in each.
+
+**Knobs:** the number of planes per table (more planes give smaller, more precise buckets, but more misses) and the number of tables (more tables give better recall, but use more memory).
+
+LSH is simple and fast to build, and it comes with mathematical guarantees. For modern text embeddings, though, graph indexes like HNSW reach the same recall with far less work, so you'll mostly meet LSH in near-duplicate detection and in textbooks.
+
+## IVF: search only the nearby neighbourhoods
+
+An **inverted file index** (IVF) groups the vectors into clusters before any question arrives.
+
+1. **Build:** run k-means clustering to find a number of centre points, called *centroids*, and assign every vector to its nearest centroid. Each centroid now has a list of vectors.
+2. **Query:** compare the question with the centroids only, pick the closest few, and search just the vectors in those lists.
+
+```mermaid
+flowchart LR
+    q(["Question"]) --> c["Compare with<br/>all centroids"]
+    c --> l1["List A<br/><small>searched</small>"]
+    c --> l2["List B<br/><small>searched</small>"]
+    c -.-> l3["List C<br/><small>skipped</small>"]
+    c -.-> l4["List D<br/><small>skipped</small>"]
+    l1 --> r(["Best matches"])
+    l2 --> r
+    class l1,l2 on
+```
+
+The catch is the edges. If the closest chunk sits just across the border in a neighbouring cluster, and you only search one list, you miss it. That's why you search several.
+
+**Knobs** (as pgvector names them):
+
+- `lists` is the number of clusters. pgvector suggests rows ÷ 1000 up to a million rows, and √rows beyond that.
+- `ivfflat.probes` is the number of clusters searched per query. More probes means better recall and slower queries. √lists is a sensible starting point; the default of 1 is usually too low.
+
+IVF builds quickly and uses little memory. Its weak spot is change: the centroids are computed from the data you had at build time, so build the index *after* loading your data, and rebuild it when the data has drifted a lot.
+
+## HNSW: highways and local streets
+
+**Hierarchical navigable small world** (HNSW) is the index most vector databases use by default, and the one the RAG series uses.
+
+Start with the "navigable small world" part. Picture every vector as a point, connected to a handful of its nearest neighbours. To search, you start at some entry point and keep jumping to whichever neighbour is closer to the question. When no neighbour is closer, you've arrived.
+
+On its own, that walk can take many small steps to cross a large graph. The "hierarchical" part fixes this with **layers**, like a road network:
+
+- The **top layer** holds only a few points, with long-range links: the motorways.
+- Each layer below holds more points with shorter links: main roads, then local streets.
+- The **bottom layer** holds every point.
+
+A search starts at the top, hops greedily toward the question, then drops down a layer at the point where it stopped and carries on with finer steps. By the bottom layer it's already in the right neighbourhood and only needs a few local hops.
+
+```mermaid
+flowchart TB
+    subgraph L2["Layer 2 · few points, long links"]
+        direction LR
+        a2(("A")) --> b2(("D"))
+    end
+    subgraph L1["Layer 1 · more points"]
+        direction LR
+        a1(("D")) --> b1(("F")) --> c1(("G"))
+    end
+    subgraph L0["Layer 0 · every point, short links"]
+        direction LR
+        a0(("G")) --> b0(("H")) --> c0["J<br/><small>nearest match</small>"]
+    end
+    L2 -. "drop down at D" .-> L1
+    L1 -. "drop down at G" .-> L0
+    class c0 on
+```
+
+When a vector is added, the index picks its top layer at random (most points live only at the bottom, a few reach higher) and links it to its nearest neighbours on each layer it reaches. Inserts need no rebuild, which is a big reason HNSW is so popular.
+
+**Knobs:**
+
+- `m` is the number of links per point (pgvector's default is 16). More links give better recall but a bigger index and slower builds.
+- `ef_construction` is how hard the build searches for good neighbours (default 64). Higher gives a better graph and a slower build.
+- `ef_search` is how many candidates a query keeps in view while it walks (`hnsw.ef_search`, default 40). This is the knob you'll touch most, because you can change it per query without rebuilding anything: raise it for better recall, lower it for speed.
+
+The cost of HNSW is memory and build time. The graph is large, and it's fastest when the whole index fits in RAM.
+
+## DiskANN: when the index won't fit in memory
+
+HNSW wants everything in RAM. At a billion vectors of 768 dimensions, that's terabytes of RAM. **DiskANN**, from Microsoft Research, is a graph index designed to live mostly on an SSD instead.
+
+It makes two changes:
+
+1. **One flat graph, built for few hops.** Instead of layers, DiskANN builds a single graph (called *Vamana*) whose links mix short and long jumps on purpose, so a search reaches its target in few steps. Each step is a disk read, so fewer steps matters more than anything else.
+2. **Small copies in memory, full vectors on disk.** RAM holds a compressed version of every vector, enough to steer the search. The graph and the full-precision vectors stay on the SSD. At the end, the best candidates are re-scored with their full vectors from disk to get the order right.
+
+The result is billion-scale search on one machine with a modest amount of RAM, at a few milliseconds per query. In Postgres, the `pgvectorscale` extension offers a DiskANN-style index alongside pgvector.
+
+If your data fits comfortably in memory, HNSW is simpler and a little faster. DiskANN earns its place when RAM, not speed, is the limit.
+
+## Quantization: smaller vectors
+
+Every index above stores vectors, and vectors are big: 768 dimensions of 32-bit floats is 3 KB per chunk. **Quantization** shrinks them, at a small cost in accuracy.
+
+- **Scalar quantization** stores each number with fewer bits: 16-bit halves the size, 8-bit integers make it four times smaller.
+- **Binary quantization** keeps one bit per number (positive or not), 32 times smaller. It's crude on its own, so it's usually used to find candidates quickly and then re-score them with the full vectors.
+- **Product quantization** (PQ) splits each vector into short pieces and replaces each piece with the number of its closest match in a small codebook. It's what DiskANN keeps in memory.
+
+Quantization isn't a separate index; it combines with them. pgvector's `halfvec` type, for example, gives you a 16-bit HNSW index at half the memory.
+
+## Which one to pick
+
+| | Build time | Memory | Query speed | Recall | New data |
+|---|---|---|---|---|---|
+| **Flat** | None | Lowest | Slow at scale | Exact | Instant |
+| **LSH** | Fast | High (many tables) | Fast | Moderate | Easy |
+| **IVF** | Fast | Low | Fast | Good, tunable | Rebuild as data drifts |
+| **HNSW** | Slow | High | Fastest | Excellent, tunable | Easy |
+| **DiskANN** | Slow | Low RAM, uses SSD | Fast | Excellent | Supported, more complex |
+
+A rule of thumb:
+
+- **Under ~50,000 vectors:** flat search. No index to tune.
+- **Up to tens of millions, fits in RAM:** HNSW. It's the default for good reason.
+- **Tight on memory, data mostly static:** IVF, perhaps with quantization.
+- **Hundreds of millions or more:** DiskANN, or a vector database built for that scale.
+
+In pgvector, creating an index and tuning a query looks like this:
+
+<CodeBlock title="pgvector">
+```sql
+-- HNSW, cosine distance, default knobs spelled out
+CREATE INDEX ON vector_store
+  USING hnsw (embedding vector_cosine_ops)
+  WITH (m = 16, ef_construction = 64);
+
+-- Or IVF: build it after loading the data
+CREATE INDEX ON vector_store
+  USING ivfflat (embedding vector_cosine_ops)
+  WITH (lists = 100);
+
+-- Per session: trade speed for recall
+SET hnsw.ef_search = 100;
+SET ivfflat.probes = 10;
+```
+</CodeBlock>
+
+To tune, take a sample of real questions, run each with flat search to get the exact answer, and compare it with the index's results. Raise `ef_search` or `probes` until recall stops improving in ways that matter for your answers.
+
+## Takeaways
+
+- Vector search finds the chunks closest to a question. Flat search is exact; every index trades a little recall for a lot of speed.
+- Dense vectors capture meaning, sparse vectors capture exact words. Hybrid search combines both.
+- LSH buckets by hash, IVF by cluster, HNSW and DiskANN walk a graph. For RAG today, HNSW is the default and DiskANN is for when memory runs out.
+- Each index has one or two knobs that matter. Measure recall against flat search on your own questions before you change them.
