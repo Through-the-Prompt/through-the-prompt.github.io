@@ -1,0 +1,254 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>How vector search finds things fast: flat, LSH, IVF, HNSW and DiskANN</title><meta name="description" content="A plain-language guide to the indexes behind RAG retrieval: what each one does, the knobs that matter, and how to choose between them."><meta name="author" content="Pascal Wilbrink"><meta name="robots" content="noindex, follow"><meta name="google-site-verification" content="x8ZztTW3anEl0uOmAldlPxLAlT3k5IeMvrF4oFYGqek"><link rel="icon" href="/pr-preview/pr-13/favicon.ico" sizes="48x48"><link rel="icon" type="image/svg+xml" href="/pr-preview/pr-13/favicon.svg"><link rel="apple-touch-icon" href="/pr-preview/pr-13/apple-touch-icon.png"><link rel="alternate" type="application/rss+xml" title="Through the Prompt" href="/pr-preview/pr-13/rss.xml"><link rel="sitemap" href="/pr-preview/pr-13/sitemap-index.xml"><!-- Open Graph --><meta property="og:site_name" content="Through the Prompt"><meta property="og:locale" content="en_GB"><meta property="og:type" content="article"><meta property="og:url" content="https://through-the-prompt.github.io/pr-preview/pr-13/articles/vector-search-algorithms/"><meta property="og:title" content="How vector search finds things fast: flat, LSH, IVF, HNSW and DiskANN"><meta property="og:description" content="A plain-language guide to the indexes behind RAG retrieval: what each one does, the knobs that matter, and how to choose between them."><meta property="og:image" content="https://through-the-prompt.github.io/pr-preview/pr-13/og-default.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Through the Prompt: notes on AI systems, software architecture and production trade-offs. NEX the robot steps out of a glowing orange doorway, waving."><meta property="article:published_time" content="2026-12-17T00:00:00.000Z"><meta property="article:modified_time" content="2026-12-17T00:00:00.000Z"><meta property="article:section" content="Artificial Intelligence"><meta property="article:tag" content="RAG"><meta property="article:tag" content="Vector search"><meta property="article:tag" content="HNSW"><meta property="article:tag" content="pgvector"><meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"How vector search finds things fast: flat, LSH, IVF, HNSW and DiskANN","description":"A plain-language guide to the indexes behind RAG retrieval: what each one does, the knobs that matter, and how to choose between them.","url":"https://through-the-prompt.github.io/pr-preview/pr-13/articles/vector-search-algorithms/","mainEntityOfPage":{"@type":"WebPage","@id":"https://through-the-prompt.github.io/pr-preview/pr-13/articles/vector-search-algorithms/"},"image":["https://through-the-prompt.github.io/pr-preview/pr-13/og-default.png"],"datePublished":"2026-12-17T00:00:00.000Z","dateModified":"2026-12-17T00:00:00.000Z","articleSection":"Artificial Intelligence","keywords":"RAG, Vector search, HNSW, pgvector","wordCount":2339,"inLanguage":"en","author":{"@type":"Person","@id":"https://through-the-prompt.github.io/pr-preview/pr-13/about/#author","name":"Pascal Wilbrink","jobTitle":"Software architect","knowsAbout":["Software architecture","Java","AI engineering"],"url":"https://through-the-prompt.github.io/pr-preview/pr-13/about/","sameAs":["https://www.linkedin.com/in/pascal-wilbrink","https://github.com/pascalwilbrink"]},"publisher":{"@type":"Organization","@id":"https://through-the-prompt.github.io/pr-preview/pr-13/#organization","name":"Through the Prompt","url":"https://through-the-prompt.github.io/pr-preview/pr-13/","logo":{"@type":"ImageObject","url":"https://through-the-prompt.github.io/pr-preview/pr-13/assets/logo.svg","width":1024,"height":1024},"email":"hello@pwilbrink.dev"}}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://through-the-prompt.github.io/pr-preview/pr-13/"},{"@type":"ListItem","position":2,"name":"Artificial Intelligence","item":"https://through-the-prompt.github.io/pr-preview/pr-13/artificial-intelligence/"},{"@type":"ListItem","position":3,"name":"How vector search finds things fast: flat, LSH, IVF, HNSW and DiskANN","item":"https://through-the-prompt.github.io/pr-preview/pr-13/articles/vector-search-algorithms/"}]}</script><!-- Fonts, self-hosted (see astro.config.mjs). Preload only what the
+             first screen needs: the display face and body text. --><style>@font-face{font-family:Archivo-4fbb450451730a41;src:url("/pr-preview/pr-13/_astro/fonts/58be840ac4e07877.woff2") format("woff2");font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-weight:700;font-style:normal;}@font-face{font-family:Archivo-4fbb450451730a41;src:url("/pr-preview/pr-13/_astro/fonts/58be840ac4e07877.woff2") format("woff2");font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-weight:800;font-style:normal;}@font-face{font-family:"Archivo-4fbb450451730a41 fallback: Arial";src:local("Arial Bold");font-display:swap;font-weight:700;font-style:normal;size-adjust:95.0039%;ascent-override:92.4173%;descent-override:22.1044%;line-gap-override:0%;}@font-face{font-family:"Archivo-4fbb450451730a41 fallback: Arial";src:local("Arial Bold");font-display:swap;font-weight:800;font-style:normal;size-adjust:95.0039%;ascent-override:92.4173%;descent-override:22.1044%;line-gap-override:0%;}:root{--font-archivo:Archivo-4fbb450451730a41,"Archivo-4fbb450451730a41 fallback: Arial",ui-sans-serif,system-ui,sans-serif;}</style><style>@font-face{font-family:"IBM Plex Sans-2cb87012a5bf359f";src:url("/pr-preview/pr-13/_astro/fonts/2eb6e0e4fc33dd24.woff2") format("woff2");font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-weight:400;font-style:normal;}@font-face{font-family:"IBM Plex Sans-2cb87012a5bf359f";src:url("/pr-preview/pr-13/_astro/fonts/2eb6e0e4fc33dd24.woff2") format("woff2");font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-weight:500;font-style:normal;}@font-face{font-family:"IBM Plex Sans-2cb87012a5bf359f";src:url("/pr-preview/pr-13/_astro/fonts/2eb6e0e4fc33dd24.woff2") format("woff2");font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-weight:600;font-style:normal;}@font-face{font-family:"IBM Plex Sans-2cb87012a5bf359f";src:url("/pr-preview/pr-13/_astro/fonts/2eb6e0e4fc33dd24.woff2") format("woff2");font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-weight:700;font-style:normal;}@font-face{font-family:"IBM Plex Sans-2cb87012a5bf359f fallback: Arial";src:local("Arial");font-display:swap;font-weight:400;font-style:normal;size-adjust:101.1663%;ascent-override:101.3184%;descent-override:27.183%;line-gap-override:0%;}@font-face{font-family:"IBM Plex Sans-2cb87012a5bf359f fallback: Arial";src:local("Arial");font-display:swap;font-weight:500;font-style:normal;size-adjust:101.1663%;ascent-override:101.3184%;descent-override:27.183%;line-gap-override:0%;}@font-face{font-family:"IBM Plex Sans-2cb87012a5bf359f fallback: Arial";src:local("Arial");font-display:swap;font-weight:500;font-style:normal;size-adjust:101.1663%;ascent-override:101.3184%;descent-override:27.183%;line-gap-override:0%;}@font-face{font-family:"IBM Plex Sans-2cb87012a5bf359f fallback: Arial";src:local("Arial Bold");font-display:swap;font-weight:700;font-style:normal;size-adjust:93.9622%;ascent-override:109.0865%;descent-override:29.2671%;line-gap-override:0%;}:root{--font-plex-sans:"IBM Plex Sans-2cb87012a5bf359f","IBM Plex Sans-2cb87012a5bf359f fallback: Arial",ui-sans-serif,system-ui,sans-serif;}</style><link rel="preload" href="/pr-preview/pr-13/_astro/fonts/2eb6e0e4fc33dd24.woff2" as="font" type="font/woff2" crossorigin><style>@font-face{font-family:"IBM Plex Mono-d4c2f5a1055567c5";src:url("/pr-preview/pr-13/_astro/fonts/c7badacef09f3c2d.woff2") format("woff2");font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-weight:400;font-style:normal;}@font-face{font-family:"IBM Plex Mono-d4c2f5a1055567c5";src:url("/pr-preview/pr-13/_astro/fonts/d24207bc4518df49.woff2") format("woff2");font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-weight:500;font-style:normal;}@font-face{font-family:"IBM Plex Mono-d4c2f5a1055567c5";src:url("/pr-preview/pr-13/_astro/fonts/46a5a390fda0f23a.woff2") format("woff2");font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;font-weight:600;font-style:normal;}@font-face{font-family:"IBM Plex Mono-d4c2f5a1055567c5 fallback: Courier New";src:local("Courier New");font-display:swap;font-weight:400;font-style:normal;size-adjust:99.9837%;ascent-override:102.5167%;descent-override:27.5045%;}@font-face{font-family:"IBM Plex Mono-d4c2f5a1055567c5 fallback: Courier New";src:local("Courier New");font-display:swap;font-weight:500;font-style:normal;size-adjust:99.9837%;ascent-override:102.5167%;descent-override:27.5045%;}@font-face{font-family:"IBM Plex Mono-d4c2f5a1055567c5 fallback: Courier New";src:local("Courier New");font-display:swap;font-weight:500;font-style:normal;size-adjust:99.9837%;ascent-override:102.5167%;descent-override:27.5045%;}:root{--font-plex-mono:"IBM Plex Mono-d4c2f5a1055567c5","IBM Plex Mono-d4c2f5a1055567c5 fallback: Courier New",ui-monospace,SFMono-Regular,monospace;}</style><!-- Theme initialization: runs before the page is painted --><script>
+            // Lets CSS tell "JavaScript is running" apart from no-JS fallbacks.
+            document.documentElement.classList.add("js");
+
+            // A saved choice wins; otherwise follow the system setting.
+            const saved = localStorage.getItem("theme");
+            document.documentElement.dataset.theme =
+                saved === "light" || saved === "dark"
+                    ? saved
+                    : window.matchMedia("(prefers-color-scheme: dark)").matches
+                      ? "dark"
+                      : "light";
+        </script><script type="module">var e=document.querySelectorAll(`[data-reveal], .reveal-row`);if(window.matchMedia(`(prefers-reduced-motion: reduce)`).matches)e.forEach(e=>{e.classList.add(`is-visible`)});else{let t=new IntersectionObserver((e,t)=>{e.forEach(e=>{if(!e.isIntersecting)return;let n=e.target;n.classList.add(`is-visible`),n.dataset.revealOnce!==`false`&&t.unobserve(n)})},{threshold:.12,rootMargin:`0px 0px -40px 0px`});e.forEach(e=>{t.observe(e)})}</script><link rel="stylesheet" href="/pr-preview/pr-13/_astro/NextUp.CE6rd0U-.css"><link rel="stylesheet" href="/pr-preview/pr-13/_astro/Layout.BpWRHs6s.css"><style>.cover-hero[data-astro-cid-uwo7r4mp]{background:var(--panel);align-items:end;min-height:clamp(560px,82vh,820px);padding-top:clamp(200px,26vw,380px);display:grid;position:relative;overflow:hidden}.cover-hero-image[data-astro-cid-uwo7r4mp]{object-fit:cover;width:100%;height:100%;position:absolute;inset:0}.cover-hero-panel[data-astro-cid-uwo7r4mp]{--foreground:#f5f5f5;--muted:#c4c4c4;--border:#ffffff47;--accent-text:var(--color-brand-orange);backdrop-filter:blur(18px);color:var(--foreground);background:#0006;padding:36px 48px 44px;position:relative}.cover-hero-panel[data-astro-cid-uwo7r4mp] h1{color:var(--foreground)}.cover-hero-panel[data-astro-cid-uwo7r4mp]>:first-child{margin-top:0}.cover-hero-panel[data-astro-cid-uwo7r4mp]>:last-child{margin-bottom:0}.cover-hero-credit[data-astro-cid-uwo7r4mp]{color:var(--muted);font:var(--type-label) var(--font-mono);letter-spacing:.04em;margin:12px 0 0}.cover-hero-credit[data-astro-cid-uwo7r4mp] a[data-astro-cid-uwo7r4mp]{color:inherit;text-decoration:underline;text-decoration-color:var(--border);text-underline-offset:3px}.cover-hero-credit[data-astro-cid-uwo7r4mp] a[data-astro-cid-uwo7r4mp]:hover{color:var(--accent-text);text-decoration-color:currentColor}@media (width<=600px){.cover-hero[data-astro-cid-uwo7r4mp]{min-height:0}.cover-hero-panel[data-astro-cid-uwo7r4mp]{padding:28px 22px 30px}}
+</style><link rel="stylesheet" href="/pr-preview/pr-13/_astro/_slug_.8vmNyK_E.css"><style>.series-nav[data-astro-cid-x3pxgsip]{border-top:1px solid var(--foreground);margin-top:96px;padding:40px 0 44px}.series-nav-head[data-astro-cid-x3pxgsip]{gap:10px;margin-bottom:28px;display:grid}.series-nav-label[data-astro-cid-x3pxgsip],.series-nav-number[data-astro-cid-x3pxgsip],.series-nav-draft[data-astro-cid-x3pxgsip],.series-nav-upcoming[data-astro-cid-x3pxgsip]{font:var(--type-label) var(--font-mono);letter-spacing:.08em}.series-nav-label[data-astro-cid-x3pxgsip]{color:var(--accent-text);letter-spacing:.12em;text-transform:uppercase;font-weight:600}.series-nav-title[data-astro-cid-x3pxgsip]{width:fit-content;color:var(--foreground);font-family:var(--font-display);font-size:var(--type-headline-sm);letter-spacing:-.035em;font-weight:800;line-height:1.08;text-decoration:none}.series-nav-title[data-astro-cid-x3pxgsip]:hover{color:var(--accent-text)}ol[data-astro-cid-x3pxgsip]{border-top:1px solid var(--border);margin:0;padding:0;list-style:none;display:grid}li[data-astro-cid-x3pxgsip]{border-bottom:1px solid var(--border);grid-template-columns:96px minmax(0,1fr) auto;align-items:baseline;gap:16px;padding:16px 0;display:grid}.series-nav-number[data-astro-cid-x3pxgsip]{color:var(--muted);text-transform:uppercase}.series-nav-part[data-astro-cid-x3pxgsip]{color:var(--foreground);font-size:var(--type-body-sm);font-weight:500;line-height:1.45}a[data-astro-cid-x3pxgsip].series-nav-part{text-underline-offset:4px;text-decoration:underline #0000;transition:text-decoration-color .16s}a[data-astro-cid-x3pxgsip].series-nav-part:hover{text-decoration-color:var(--color-brand-orange)}li[data-astro-cid-x3pxgsip].current .series-nav-number[data-astro-cid-x3pxgsip],li[data-astro-cid-x3pxgsip].current .series-nav-part[data-astro-cid-x3pxgsip]{color:var(--accent-text);font-weight:600}.series-nav-draft[data-astro-cid-x3pxgsip]{border:1px dashed var(--muted);color:var(--muted);text-transform:uppercase;padding:3px 7px}.series-nav-upcoming[data-astro-cid-x3pxgsip]{color:var(--muted);margin:16px 0 0}@media (width<=600px){.series-nav[data-astro-cid-x3pxgsip]{margin-top:72px}li[data-astro-cid-x3pxgsip]{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}.series-nav-number[data-astro-cid-x3pxgsip]{grid-column:1/-1}}
+</style><script type="module" src="/pr-preview/pr-13/_astro/page.MGozAWeF.js"></script></head><body><a class="skip-link" href="#main">Skip to content</a><header class="site-header" id="top"><div class="site-header-bar"><a class="brand" href="/pr-preview/pr-13/" aria-label="Through the Prompt home"><svg class="logo-mark" viewBox="1534 1375 1296 1608" aria-hidden="true" focusable="false" data-astro-cid-r4ibslmy><path d="M 1534.31 2856.32 C 1534.74 2822.05 1534.42 2787.77 1534.66 2753.5 C 1535.86 2584.51 1535.05 2415.49 1536.54 2246.5 C 1537.12 2180.52 1537.15 2114.47 1538.35 2048.5 C 1539.52 1984.01 1547.33 1920.64 1562.71 1858 C 1587.14 1758.53 1646.94 1650.86 1716.37 1577.36 C 1777.05 1513.12 1850.74 1460.01 1932 1425.07 C 1992.81 1398.92 2057.54 1381.4 2123.5 1375.89 C 2268.6 1363.75 2417.17 1405.85 2536.23 1489.68 C 2552.8 1501.35 2582.42 1521.31 2597.39 1536.34 C 2585.67 1538.01 2573.79 1538.08 2562 1539.14 C 2500.33 1544.72 2419.74 1569.32 2363.94 1600.75 C 2330.43 1619.63 2298.72 1641.64 2269.07 1666.14 C 2182.94 1737.34 2111.97 1850.75 2081.3 1958 C 2065.19 2014.31 2052.64 2090.29 2051.85 2153 C 2051.68 2166.33 2051.55 2179.67 2051.54 2193 C 2051.39 2376.68 2049.03 2560.34 2046.93 2744 C 2046.02 2823.7 2046.65 2903.5 2044.31 2983.18 L 1534.31 2856.32 z" data-astro-cid-r4ibslmy></path><path d="M 2316.04 2708.59 C 2315.9 2704.06 2315.74 2699.54 2315.7 2695 C 2314.4 2570.35 2315 2445.66 2315.17 2321 C 2315.23 2279.35 2314.64 2237.64 2315.07 2196 C 2315.21 2182.14 2315.78 2174.21 2321.3 2161.58 C 2326.44 2149.82 2332.14 2138.31 2337.36 2126.59 C 2372.54 2047.58 2406.71 1968.1 2441.47 1888.91 C 2441.48 1888.9 2443.64 1883.88 2443.65 1883.87 C 2453.93 1859.63 2463.79 1835.25 2474.34 1811.11 C 2501.3 1749.41 2527.67 1687.43 2555.23 1626 C 2566.76 1600.31 2577.82 1574.37 2589.47 1548.75 C 2592.68 1541.7 2593.09 1541.72 2596.57 1536.63 C 2641.51 1574.14 2695.71 1642.26 2726.78 1694.57 C 2752.16 1737.29 2773 1782.74 2788.52 1829.94 C 2812.93 1904.21 2828.24 1975.97 2829.17 2054.5 C 2830.18 2141 2828.52 2227.5 2827.92 2314 C 2827.92 2314.01 2827.87 2322.49 2827.87 2322.5 C 2827.08 2468.84 2828.37 2615.17 2828.15 2761.5 C 2828.12 2784.4 2827.6 2807.31 2827.65 2830.2 L 2316.04 2708.59 z" data-astro-cid-r4ibslmy></path></svg><span class="brand-name">THROUGH THE PROMPT<span class="brand-period">.</span></span></a><nav class="desktop-nav" aria-label="Main navigation"><a href="/pr-preview/pr-13/explore/">Explore</a><a href="/pr-preview/pr-13/artificial-intelligence/">Artificial Intelligence</a><a href="/pr-preview/pr-13/engineering/">Engineering</a><a href="/pr-preview/pr-13/perspectives/">Perspectives</a><a href="/pr-preview/pr-13/lab/">Living Lab</a></nav><div class="header-actions"><button class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" data-astro-cid-6lp36acm><span class="theme-icon" aria-hidden="true" data-astro-cid-6lp36acm>◐</span><span class="theme-label" data-astro-cid-6lp36acm>Dark mode</span></button><script type="module">var e=document.querySelector(`.theme-toggle`);function t(t){if(document.documentElement.dataset.theme=t,e){let n=t===`dark`;e.setAttribute(`aria-pressed`,String(n))}}t(document.documentElement.dataset.theme===`dark`?`dark`:`light`),e?.addEventListener(`click`,()=>{let e=document.documentElement.dataset.theme===`dark`?`light`:`dark`;localStorage.setItem(`theme`,e),t(e)});</script><a class="header-about" href="/pr-preview/pr-13/about/">About</a><a class="header-cta" href="/pr-preview/pr-13/#newsletter">Follow along <span aria-hidden="true">→</span></a><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-menu"><span class="menu-toggle-label">Menu</span><span class="menu-toggle-icon" aria-hidden="true"><span></span><span></span></span></button></div></div><!--
+        Small screens: the same links as a menu panel. Without JavaScript the
+        panel simply stays open under the bar, so navigation never disappears.
+    --><nav class="site-menu" id="site-menu" aria-label="Menu"><ul><li><a href="/pr-preview/pr-13/explore/"><span class="site-menu-index" aria-hidden="true">01</span><span class="site-menu-label">Explore</span><span class="site-menu-arrow" aria-hidden="true">→</span></a></li><li><a href="/pr-preview/pr-13/artificial-intelligence/"><span class="site-menu-index" aria-hidden="true">02</span><span class="site-menu-label">Artificial Intelligence</span><span class="site-menu-arrow" aria-hidden="true">→</span></a></li><li><a href="/pr-preview/pr-13/engineering/"><span class="site-menu-index" aria-hidden="true">03</span><span class="site-menu-label">Engineering</span><span class="site-menu-arrow" aria-hidden="true">→</span></a></li><li><a href="/pr-preview/pr-13/perspectives/"><span class="site-menu-index" aria-hidden="true">04</span><span class="site-menu-label">Perspectives</span><span class="site-menu-arrow" aria-hidden="true">→</span></a></li><li><a href="/pr-preview/pr-13/lab/"><span class="site-menu-index" aria-hidden="true">05</span><span class="site-menu-label">Living Lab</span><span class="site-menu-arrow" aria-hidden="true">→</span></a></li><li><a href="/pr-preview/pr-13/about/"><span class="site-menu-index" aria-hidden="true">06</span><span class="site-menu-label">About</span><span class="site-menu-arrow" aria-hidden="true">→</span></a></li></ul><a class="site-menu-cta" href="/pr-preview/pr-13/#newsletter">Follow along <span aria-hidden="true">→</span></a></nav></header><script type="module">var e=document.querySelector(`.site-header`),t=e?.querySelector(`.menu-toggle`),n=e?.querySelector(`.site-menu`);if(e&&t&&n){e.dataset.menu=`closed`;let r=(r,i=!1)=>{e.dataset.menu=r?`open`:`closed`,t.setAttribute(`aria-expanded`,String(r));let a=t.querySelector(`.menu-toggle-label`);a&&(a.textContent=r?`Close`:`Menu`),r?n.querySelector(`a`)?.focus():i&&t.focus()};t.addEventListener(`click`,()=>r(e.dataset.menu!==`open`)),document.addEventListener(`keydown`,t=>{t.key===`Escape`&&e.dataset.menu===`open`&&r(!1,!0)}),n.addEventListener(`click`,e=>{e.target.closest(`a`)&&r(!1)}),matchMedia(`(min-width: 1101px)`).addEventListener(`change`,e=>{e.matches&&r(!1)})}</script><main id="main" tabindex="-1" class="article-page"><div class="article-topline"><a href="/pr-preview/pr-13/explore/" class="article-back"><span>←</span> Back to Explore</a></div><header class="article-header"><div class="article-categories"><span class="article-category">Artificial Intelligence</span><span class="article-category">Engineering</span></div><h1>How vector search finds things fast: flat, LSH, IVF, HNSW and DiskANN</h1></header><div class="article-intro"><p class="article-description">A plain-language guide to the indexes behind RAG retrieval: what each one does, the knobs that matter, and how to choose between them.</p><div class="article-meta"><a class="meta-author" href="/pr-preview/pr-13/about/" rel="author">By Pascal Wilbrink</a><span class="meta-separator">/</span><span>Explainer</span><span class="meta-separator">/</span><time datetime="2026-12-17T00:00:00.000Z">17 December 2026</time></div></div><div class="article-layout"><aside class="article-sidebar"><div class="toc"><span class="toc-heading">IN THIS ARTICLE</span><nav aria-label="Table of contents"><a href="#the-problem" class="toc-link">The problem</a><a href="#dense-and-sparse-vectors" class="toc-link">Dense and sparse vectors</a><a href="#what-close-means" class="toc-link">What “close” means</a><a href="#flat-search-check-everything" class="toc-link">Flat search: check everything</a><a href="#the-trade-approximate-nearest-neighbour" class="toc-link">The trade: approximate nearest neighbour</a><a href="#lsh-hash-similar-things-together" class="toc-link">LSH: hash similar things together</a><a href="#ivf-search-only-the-nearby-neighbourhoods" class="toc-link">IVF: search only the nearby neighbourhoods</a><a href="#hnsw-highways-and-local-streets" class="toc-link">HNSW: highways and local streets</a><a href="#diskann-when-the-index-wont-fit-in-memory" class="toc-link">DiskANN: when the index won’t fit in memory</a><a href="#quantization-smaller-vectors" class="toc-link">Quantization: smaller vectors</a><a href="#which-one-to-pick" class="toc-link">Which one to pick</a><a href="#takeaways" class="toc-link">Takeaways</a></nav></div></aside><article class="article-content"><div class="article-body"><h2 id="the-problem">The problem</h2>
+<p>Retrieval-augmented generation (RAG) begins with a search. Every chunk of your documents is turned into a vector: a list of a few hundred numbers that captures what the text is about. A question becomes a vector too, and retrieval means finding the chunks whose vectors are <strong>closest</strong> to it.</p>
+<p>With 25 chunks, as in <a href="../rag-ingestion-spring-ai-pgvector/">the RAG series</a>, you can just compare the question with every chunk. With ten million, comparing against every one takes too long for a chat that should answer in a second.</p>
+<p>Vector indexes solve this. This article covers the five you’ll come across most: flat, LSH, IVF, HNSW and DiskANN. You won’t need any maths beyond “the distance between two points.”</p>
+<h2 id="dense-and-sparse-vectors">Dense and sparse vectors</h2>
+<p>Not every vector looks the same. There are two kinds, and they’re searched in different ways.</p>
+<p><strong>Dense vectors</strong> are what an embedding model produces: a few hundred to a few thousand numbers, almost none of them zero. No single number means anything on its own; together they capture what the text is <em>about</em>. That’s why “how do I reset my password” can match a chunk titled “Account recovery”, even though they share no words.</p>
+<p><strong>Sparse vectors</strong> have one slot per word in a vocabulary, so tens of thousands of slots, and nearly all of them are zero. Only the words that appear in the text get a value, weighted by how important they are. Classic keyword search (BM25) works this way, and so do learned models like SPLADE, which also fill in a few related words the text didn’t use.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Dense</th>
+<th>Sparse</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Good at</strong></td>
+<td>Meaning, paraphrases, synonyms</td>
+<td>Exact terms: names, error codes, product IDs</td>
+</tr>
+<tr>
+<td><strong>Weak at</strong></td>
+<td>Rare words and exact identifiers</td>
+<td>Different words for the same idea</td>
+</tr>
+<tr>
+<td><strong>Searched with</strong></td>
+<td>The indexes in this article</td>
+<td>An inverted index: a list of chunks per word, as in a search engine</td>
+</tr>
+</tbody>
+</table>
+<p>Many RAG systems use both, called <strong>hybrid search</strong>: run a dense search and a sparse search, then merge the two result lists. A common way to merge them is reciprocal rank fusion, which rewards chunks that rank high in either list. pgvector has a <code>sparsevec</code> type for sparse vectors, and Postgres’s built-in full-text search covers keyword matching.</p>
+<p>The rest of this article is about dense vectors, since that’s where the interesting index structures are.</p>
+<h2 id="what-close-means">What “close” means</h2>
+<p>Before an index can find the nearest vectors, it needs a way to measure distance. There are three common ones:</p>
+<ul>
+<li><strong>Cosine distance</strong> compares the <em>direction</em> of two vectors and ignores their length. It’s the usual choice for text embeddings.</li>
+<li><strong>Dot product</strong> (inner product) is cosine with length taken into account. If your vectors are normalised (all the same length), it ranks results exactly the way cosine does, and it’s a little faster.</li>
+<li><strong>Euclidean distance</strong> (L2) is the straight-line distance you know from school.</li>
+</ul>
+<p>Use the measure your embedding model was trained for. Its documentation says which one, and for most text models the answer is cosine. In pgvector these are the <code>&lt;=&gt;</code>, <code>&lt;#&gt;</code> and <code>&lt;-&gt;</code> operators.</p>
+<h2 id="flat-search-check-everything">Flat search: check everything</h2>
+<p>The simplest index is no index at all. You compare the question with every vector and keep the best few.</p>
+<ul>
+<li><strong>Always exact.</strong> It can’t miss anything.</li>
+<li><strong>No build step</strong> and no memory beyond the vectors themselves.</li>
+<li><strong>Slow at scale.</strong> The time grows in step with the data: twice the vectors, twice the work.</li>
+</ul>
+<p>Up to tens of thousands of vectors, flat search is often fast enough, and it’s the right place to start. It’s also the yardstick for every other index: their results are measured against the exact answer that flat search gives.</p>
+<h2 id="the-trade-approximate-nearest-neighbour">The trade: approximate nearest neighbour</h2>
+<p>Every other index on this page is an <strong>approximate nearest neighbour</strong> (ANN) index. It gives up a little accuracy for a great deal of speed.</p>
+<p>That accuracy is measured as <strong>recall</strong>: of the 10 truly closest chunks, how many did the index return? A recall of 0.95 means it found 9 or 10 of them on most queries. For RAG that’s usually plenty, because the chunk an index misses is rarely the only one that answers the question, and the language model reads several chunks anyway.</p>
+<p>Each index below has knobs that move you along the same curve: more recall costs more time or memory, and less recall saves them.</p>
+<h2 id="lsh-hash-similar-things-together">LSH: hash similar things together</h2>
+<p><strong>Locality-sensitive hashing</strong> (LSH) is the oldest idea here. A normal hash function scatters similar inputs to unrelated places. LSH does the opposite: it’s designed so that <em>similar vectors land in the same bucket</em>.</p>
+<p>A common version for cosine distance works like this:</p>
+<ol>
+<li>Draw a handful of random planes through the space.</li>
+<li>For each vector, write down which side of each plane it falls on: a <code>1</code> or a <code>0</code>. With 16 planes you get a 16-bit code, and that code is the bucket.</li>
+<li>At query time, compute the question’s code and compare it only with the vectors in that bucket.</li>
+</ol>
+<p>Two vectors pointing in nearly the same direction fall on the same side of most planes, so they usually share a bucket. Usually, but not always: a plane can pass right between two close neighbours. To make up for that, LSH builds several hash tables with different random planes and checks the question’s bucket in each.</p>
+<p><strong>Knobs:</strong> the number of planes per table (more planes give smaller, more precise buckets, but more misses) and the number of tables (more tables give better recall, but use more memory).</p>
+<p>LSH is simple and fast to build, and it comes with mathematical guarantees. For modern text embeddings, though, graph indexes like HNSW reach the same recall with far less work, so you’ll mostly meet LSH in near-duplicate detection and in textbooks.</p>
+<h2 id="ivf-search-only-the-nearby-neighbourhoods">IVF: search only the nearby neighbourhoods</h2>
+<p>An <strong>inverted file index</strong> (IVF) groups the vectors into clusters before any question arrives.</p>
+<ol>
+<li><strong>Build:</strong> run k-means clustering to find a number of centre points, called <em>centroids</em>, and assign every vector to its nearest centroid. Each centroid now has a list of vectors.</li>
+<li><strong>Query:</strong> compare the question with the centroids only, pick the closest few, and search just the vectors in those lists.</li>
+</ol>
+<pre class="mermaid">flowchart LR
+    q([&quot;Question&quot;]) --&gt; c[&quot;Compare with&lt;br/&gt;all centroids&quot;]
+    c --&gt; l1[&quot;List A&lt;br/&gt;&lt;small&gt;searched&lt;/small&gt;&quot;]
+    c --&gt; l2[&quot;List B&lt;br/&gt;&lt;small&gt;searched&lt;/small&gt;&quot;]
+    c -.-&gt; l3[&quot;List C&lt;br/&gt;&lt;small&gt;skipped&lt;/small&gt;&quot;]
+    c -.-&gt; l4[&quot;List D&lt;br/&gt;&lt;small&gt;skipped&lt;/small&gt;&quot;]
+    l1 --&gt; r([&quot;Best matches&quot;])
+    l2 --&gt; r
+    class l1,l2 on</pre>
+<p>The catch is the edges. If the closest chunk sits just across the border in a neighbouring cluster, and you only search one list, you miss it. That’s why you search several.</p>
+<p><strong>Knobs</strong> (as pgvector names them):</p>
+<ul>
+<li><code>lists</code> is the number of clusters. pgvector suggests rows ÷ 1000 up to a million rows, and √rows beyond that.</li>
+<li><code>ivfflat.probes</code> is the number of clusters searched per query. More probes means better recall and slower queries. √lists is a sensible starting point; the default of 1 is usually too low.</li>
+</ul>
+<p>IVF builds quickly and uses little memory. Its weak spot is change: the centroids are computed from the data you had at build time, so build the index <em>after</em> loading your data, and rebuild it when the data has drifted a lot.</p>
+<h2 id="hnsw-highways-and-local-streets">HNSW: highways and local streets</h2>
+<p><strong>Hierarchical navigable small world</strong> (HNSW) is the index most vector databases use by default, and the one the RAG series uses.</p>
+<p>Start with the “navigable small world” part. Picture every vector as a point, connected to a handful of its nearest neighbours. To search, you start at some entry point and keep jumping to whichever neighbour is closer to the question. When no neighbour is closer, you’ve arrived.</p>
+<p>On its own, that walk can take many small steps to cross a large graph. The “hierarchical” part fixes this with <strong>layers</strong>, like a road network:</p>
+<ul>
+<li>The <strong>top layer</strong> holds only a few points, with long-range links: the motorways.</li>
+<li>Each layer below holds more points with shorter links: main roads, then local streets.</li>
+<li>The <strong>bottom layer</strong> holds every point.</li>
+</ul>
+<p>A search starts at the top, hops greedily toward the question, then drops down a layer at the point where it stopped and carries on with finer steps. By the bottom layer it’s already in the right neighbourhood and only needs a few local hops.</p>
+<pre class="mermaid">flowchart TB
+    subgraph L2[&quot;Layer 2 · few points, long links&quot;]
+        direction LR
+        a2((&quot;A&quot;)) --&gt; b2((&quot;D&quot;))
+    end
+    subgraph L1[&quot;Layer 1 · more points&quot;]
+        direction LR
+        a1((&quot;D&quot;)) --&gt; b1((&quot;F&quot;)) --&gt; c1((&quot;G&quot;))
+    end
+    subgraph L0[&quot;Layer 0 · every point, short links&quot;]
+        direction LR
+        a0((&quot;G&quot;)) --&gt; b0((&quot;H&quot;)) --&gt; c0[&quot;J&lt;br/&gt;&lt;small&gt;nearest match&lt;/small&gt;&quot;]
+    end
+    L2 -. &quot;drop down at D&quot; .-&gt; L1
+    L1 -. &quot;drop down at G&quot; .-&gt; L0
+    class c0 on</pre>
+<p>When a vector is added, the index picks its top layer at random (most points live only at the bottom, a few reach higher) and links it to its nearest neighbours on each layer it reaches. Inserts need no rebuild, which is a big reason HNSW is so popular.</p>
+<p><strong>Knobs:</strong></p>
+<ul>
+<li><code>m</code> is the number of links per point (pgvector’s default is 16). More links give better recall but a bigger index and slower builds.</li>
+<li><code>ef_construction</code> is how hard the build searches for good neighbours (default 64). Higher gives a better graph and a slower build.</li>
+<li><code>ef_search</code> is how many candidates a query keeps in view while it walks (<code>hnsw.ef_search</code>, default 40). This is the knob you’ll touch most, because you can change it per query without rebuilding anything: raise it for better recall, lower it for speed.</li>
+</ul>
+<p>The cost of HNSW is memory and build time. The graph is large, and it’s fastest when the whole index fits in RAM.</p>
+<h2 id="diskann-when-the-index-wont-fit-in-memory">DiskANN: when the index won’t fit in memory</h2>
+<p>HNSW wants everything in RAM. At a billion vectors of 768 dimensions, that’s terabytes of RAM. <strong>DiskANN</strong>, from Microsoft Research, is a graph index designed to live mostly on an SSD instead.</p>
+<p>It makes two changes:</p>
+<ol>
+<li><strong>One flat graph, built for few hops.</strong> Instead of layers, DiskANN builds a single graph (called <em>Vamana</em>) whose links mix short and long jumps on purpose, so a search reaches its target in few steps. Each step is a disk read, so fewer steps matters more than anything else.</li>
+<li><strong>Small copies in memory, full vectors on disk.</strong> RAM holds a compressed version of every vector, enough to steer the search. The graph and the full-precision vectors stay on the SSD. At the end, the best candidates are re-scored with their full vectors from disk to get the order right.</li>
+</ol>
+<p>The result is billion-scale search on one machine with a modest amount of RAM, at a few milliseconds per query. In Postgres, the <code>pgvectorscale</code> extension offers a DiskANN-style index alongside pgvector.</p>
+<p>If your data fits comfortably in memory, HNSW is simpler and a little faster. DiskANN earns its place when RAM, not speed, is the limit.</p>
+<h2 id="quantization-smaller-vectors">Quantization: smaller vectors</h2>
+<p>Every index above stores vectors, and vectors are big: 768 dimensions of 32-bit floats is 3 KB per chunk. <strong>Quantization</strong> shrinks them, at a small cost in accuracy.</p>
+<ul>
+<li><strong>Scalar quantization</strong> stores each number with fewer bits: 16-bit halves the size, 8-bit integers make it four times smaller.</li>
+<li><strong>Binary quantization</strong> keeps one bit per number (positive or not), 32 times smaller. It’s crude on its own, so it’s usually used to find candidates quickly and then re-score them with the full vectors.</li>
+<li><strong>Product quantization</strong> (PQ) splits each vector into short pieces and replaces each piece with the number of its closest match in a small codebook. It’s what DiskANN keeps in memory.</li>
+</ul>
+<p>Quantization isn’t a separate index; it combines with them. pgvector’s <code>halfvec</code> type, for example, gives you a 16-bit HNSW index at half the memory.</p>
+<h2 id="which-one-to-pick">Which one to pick</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Build time</th>
+<th>Memory</th>
+<th>Query speed</th>
+<th>Recall</th>
+<th>New data</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Flat</strong></td>
+<td>None</td>
+<td>Lowest</td>
+<td>Slow at scale</td>
+<td>Exact</td>
+<td>Instant</td>
+</tr>
+<tr>
+<td><strong>LSH</strong></td>
+<td>Fast</td>
+<td>High (many tables)</td>
+<td>Fast</td>
+<td>Moderate</td>
+<td>Easy</td>
+</tr>
+<tr>
+<td><strong>IVF</strong></td>
+<td>Fast</td>
+<td>Low</td>
+<td>Fast</td>
+<td>Good, tunable</td>
+<td>Rebuild as data drifts</td>
+</tr>
+<tr>
+<td><strong>HNSW</strong></td>
+<td>Slow</td>
+<td>High</td>
+<td>Fastest</td>
+<td>Excellent, tunable</td>
+<td>Easy</td>
+</tr>
+<tr>
+<td><strong>DiskANN</strong></td>
+<td>Slow</td>
+<td>Low RAM, uses SSD</td>
+<td>Fast</td>
+<td>Excellent</td>
+<td>Supported, more complex</td>
+</tr>
+</tbody>
+</table>
+<p>A rule of thumb:</p>
+<ul>
+<li><strong>Under ~50,000 vectors:</strong> flat search. No index to tune.</li>
+<li><strong>Up to tens of millions, fits in RAM:</strong> HNSW. It’s the default for good reason.</li>
+<li><strong>Tight on memory, data mostly static:</strong> IVF, perhaps with quantization.</li>
+<li><strong>Hundreds of millions or more:</strong> DiskANN, or a vector database built for that scale.</li>
+</ul>
+<p>In pgvector, creating an index and tuning a query looks like this:</p>
+<figure class="codeblock codeblock--numbered" data-copy-root data-astro-cid-7ajbjl5o><figcaption class="codeblock-head" data-astro-cid-7ajbjl5o><span class="codeblock-title" data-astro-cid-7ajbjl5o>pgvector</span><button type="button" class="copy-button copy-button--dark" data-copy aria-label="Copy code: pgvector" data-astro-cid-nsvibdpm><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" class="copy-icon" data-astro-cid-nsvibdpm><rect x="5.5" y="5.5" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.25" data-astro-cid-nsvibdpm></rect><path d="M10.5 3.5V2.5H2.5V10.5H3.5" fill="none" stroke="currentColor" stroke-width="1.25" data-astro-cid-nsvibdpm></path></svg><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" class="check-icon" data-astro-cid-nsvibdpm><path d="M3 8.5L6.5 12L13 4.5" fill="none" stroke="currentColor" stroke-width="1.5" data-astro-cid-nsvibdpm></path></svg><span data-copy-label aria-hidden="true" data-astro-cid-nsvibdpm>Copy</span></button><span class="visually-hidden" role="status" data-copy-status data-astro-cid-nsvibdpm></span><template data-copy-source data-astro-cid-nsvibdpm>-- HNSW, cosine distance, default knobs spelled out
+CREATE INDEX ON vector_store
+  USING hnsw (embedding vector_cosine_ops)
+  WITH (m = 16, ef_construction = 64);
+
+-- Or IVF: build it after loading the data
+CREATE INDEX ON vector_store
+  USING ivfflat (embedding vector_cosine_ops)
+  WITH (lists = 100);
+
+-- Per session: trade speed for recall
+SET hnsw.ef_search = 100;
+SET ivfflat.probes = 10;</template><script type="module">async function e(e){if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(e);return}let t=document.createElement(`textarea`);t.value=e,t.setAttribute(`readonly`,``),t.style.position=`fixed`,t.style.opacity=`0`,document.body.append(t),t.select();let n=document.execCommand(`copy`);if(t.remove(),!n)throw Error(`Copy failed`)}document.addEventListener(`click`,async t=>{let n=t.target?.closest(`button[data-copy]`);if(!n)return;let r=n.closest(`[data-copy-root]`),i=r?.querySelector(`template[data-copy-source]`),a=r?.querySelector(`[data-copy-status]`),o=n.querySelector(`[data-copy-label]`);if(!i||!o)return;let s=i.content.textContent??``,c=n.dataset.copyIdle??`Copy`;try{await e(s),n.dataset.state=`copied`,o.textContent=`Copied`,a&&(a.textContent=`Copied to clipboard`)}catch{n.dataset.state=`failed`,o.textContent=`Couldn't copy`,a&&(a.textContent=`Couldn't copy. Select the text and copy it by hand.`)}window.clearTimeout(Number(n.dataset.timer)),n.dataset.timer=String(window.setTimeout(()=>{delete n.dataset.state,o.textContent=c,a&&(a.textContent=``)},2e3))});</script></figcaption><div class="codeblock-body" data-astro-cid-7ajbjl5o><pre class="astro-code through-the-prompt" style="background-color:#101114;color:#e5e5e5;overflow-x:auto" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#8C8C8C;font-style:italic">-- HNSW, cosine distance, default knobs spelled out</span></span>
+<span class="line"><span style="color:#FF9A40">CREATE</span><span style="color:#FF9A40"> INDEX</span><span style="color:#F5F5F5;font-weight:bold"> ON</span><span style="color:#E5E5E5"> vector_store</span></span>
+<span class="line"><span style="color:#FF9A40">  USING</span><span style="color:#E5E5E5"> hnsw (embedding vector_cosine_ops)</span></span>
+<span class="line"><span style="color:#FF9A40">  WITH</span><span style="color:#E5E5E5"> (m </span><span style="color:#A3A3A3">=</span><span style="color:#FFC08A"> 16</span><span style="color:#E5E5E5">, ef_construction </span><span style="color:#A3A3A3">=</span><span style="color:#FFC08A"> 64</span><span style="color:#E5E5E5">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#8C8C8C;font-style:italic">-- Or IVF: build it after loading the data</span></span>
+<span class="line"><span style="color:#FF9A40">CREATE</span><span style="color:#FF9A40"> INDEX</span><span style="color:#F5F5F5;font-weight:bold"> ON</span><span style="color:#E5E5E5"> vector_store</span></span>
+<span class="line"><span style="color:#FF9A40">  USING</span><span style="color:#E5E5E5"> ivfflat (embedding vector_cosine_ops)</span></span>
+<span class="line"><span style="color:#FF9A40">  WITH</span><span style="color:#E5E5E5"> (lists </span><span style="color:#A3A3A3">=</span><span style="color:#FFC08A"> 100</span><span style="color:#E5E5E5">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#8C8C8C;font-style:italic">-- Per session: trade speed for recall</span></span>
+<span class="line"><span style="color:#FF9A40">SET</span><span style="color:#E5E5E5"> hnsw.ef_search </span><span style="color:#A3A3A3">=</span><span style="color:#FFC08A"> 100</span><span style="color:#E5E5E5">;</span></span>
+<span class="line"><span style="color:#FF9A40">SET</span><span style="color:#E5E5E5"> ivfflat.probes </span><span style="color:#A3A3A3">=</span><span style="color:#FFC08A"> 10</span><span style="color:#E5E5E5">;</span></span></code></pre></div></figure>
+<p>To tune, take a sample of real questions, run each with flat search to get the exact answer, and compare it with the index’s results. Raise <code>ef_search</code> or <code>probes</code> until recall stops improving in ways that matter for your answers.</p>
+<h2 id="takeaways">Takeaways</h2>
+<ul>
+<li>Vector search finds the chunks closest to a question. Flat search is exact; every index trades a little recall for a lot of speed.</li>
+<li>Dense vectors capture meaning, sparse vectors capture exact words. Hybrid search combines both.</li>
+<li>LSH buckets by hash, IVF by cluster, HNSW and DiskANN walk a graph. For RAG today, HNSW is the default and DiskANN is for when memory runs out.</li>
+<li>Each index has one or two knobs that matter. Measure recall against flat search on your own questions before you change them.</li>
+</ul></div><div class="article-tags"><span class="tags-label">TAGS</span><span class="article-tag">RAG</span><span class="article-tag">Vector search</span><span class="article-tag">HNSW</span><span class="article-tag">pgvector</span></div></article></div><nav class="next-up" aria-label="Up next" data-astro-cid-bdhf2iep><a href="/pr-preview/pr-13/articles/understanding-ai-agents/" data-astro-cid-bdhf2iep><span class="next-up-label" data-astro-cid-bdhf2iep>Up next</span><span class="next-up-meta" data-astro-cid-bdhf2iep>Article<span aria-hidden="true" data-astro-cid-bdhf2iep> · </span>3 min read</span><span class="next-up-title" data-astro-cid-bdhf2iep>Beyond the chatbot: understanding the age of AI agents</span><span class="next-up-description" data-astro-cid-bdhf2iep>What happens when AI systems move beyond answering questions and start taking action?</span><span class="next-up-action" data-astro-cid-bdhf2iep>Read article <span class="next-up-arrow" aria-hidden="true" data-astro-cid-bdhf2iep>→</span></span></a></nav><section class="related-content"><div class="related-heading"><h2>Related</h2></div><div class="related-grid"><a href="/pr-preview/pr-13/articles/rag-chatbot-local-ai-overview/" class="related-card"><span class="related-type">Article</span><h3>What we&#39;re building: a RAG chatbot on local AI</h3><p>What this series builds, how a RAG chatbot works, the stack we&#39;ll use for it, and what your machine needs before we write the first line of code.</p><span class="related-arrow">Read article <span aria-hidden="true">→</span></span></a></div></section><footer class="article-footer"><a href="/pr-preview/pr-13/articles/vector-search-algorithms/" class="article-copy-link">How vector search finds things fast: flat, LSH, IVF, HNSW and DiskANN</a><a href="/pr-preview/pr-13/explore/">More from Through the Prompt <span aria-hidden="true">→</span></a></footer></main><footer class="site-footer"><div class="footer-top"><div><a class="brand footer-brand" href="/pr-preview/pr-13/"><svg class="logo-mark" viewBox="1534 1375 1296 1608" aria-hidden="true" focusable="false" data-astro-cid-r4ibslmy><path d="M 1534.31 2856.32 C 1534.74 2822.05 1534.42 2787.77 1534.66 2753.5 C 1535.86 2584.51 1535.05 2415.49 1536.54 2246.5 C 1537.12 2180.52 1537.15 2114.47 1538.35 2048.5 C 1539.52 1984.01 1547.33 1920.64 1562.71 1858 C 1587.14 1758.53 1646.94 1650.86 1716.37 1577.36 C 1777.05 1513.12 1850.74 1460.01 1932 1425.07 C 1992.81 1398.92 2057.54 1381.4 2123.5 1375.89 C 2268.6 1363.75 2417.17 1405.85 2536.23 1489.68 C 2552.8 1501.35 2582.42 1521.31 2597.39 1536.34 C 2585.67 1538.01 2573.79 1538.08 2562 1539.14 C 2500.33 1544.72 2419.74 1569.32 2363.94 1600.75 C 2330.43 1619.63 2298.72 1641.64 2269.07 1666.14 C 2182.94 1737.34 2111.97 1850.75 2081.3 1958 C 2065.19 2014.31 2052.64 2090.29 2051.85 2153 C 2051.68 2166.33 2051.55 2179.67 2051.54 2193 C 2051.39 2376.68 2049.03 2560.34 2046.93 2744 C 2046.02 2823.7 2046.65 2903.5 2044.31 2983.18 L 1534.31 2856.32 z" data-astro-cid-r4ibslmy></path><path d="M 2316.04 2708.59 C 2315.9 2704.06 2315.74 2699.54 2315.7 2695 C 2314.4 2570.35 2315 2445.66 2315.17 2321 C 2315.23 2279.35 2314.64 2237.64 2315.07 2196 C 2315.21 2182.14 2315.78 2174.21 2321.3 2161.58 C 2326.44 2149.82 2332.14 2138.31 2337.36 2126.59 C 2372.54 2047.58 2406.71 1968.1 2441.47 1888.91 C 2441.48 1888.9 2443.64 1883.88 2443.65 1883.87 C 2453.93 1859.63 2463.79 1835.25 2474.34 1811.11 C 2501.3 1749.41 2527.67 1687.43 2555.23 1626 C 2566.76 1600.31 2577.82 1574.37 2589.47 1548.75 C 2592.68 1541.7 2593.09 1541.72 2596.57 1536.63 C 2641.51 1574.14 2695.71 1642.26 2726.78 1694.57 C 2752.16 1737.29 2773 1782.74 2788.52 1829.94 C 2812.93 1904.21 2828.24 1975.97 2829.17 2054.5 C 2830.18 2141 2828.52 2227.5 2827.92 2314 C 2827.92 2314.01 2827.87 2322.49 2827.87 2322.5 C 2827.08 2468.84 2828.37 2615.17 2828.15 2761.5 C 2828.12 2784.4 2827.6 2807.31 2827.65 2830.2 L 2316.04 2708.59 z" data-astro-cid-r4ibslmy></path></svg><span class="brand-name">THROUGH THE PROMPT<span class="brand-period">.</span></span></a><span class="footer-tagline">THINK. BUILD. EXPLORE.</span></div><nav class="footer-nav" aria-label="Footer"><div class="footer-nav-group"><span class="footer-nav-label" id="footer-read">READ</span><ul aria-labelledby="footer-read"><li><a href="/pr-preview/pr-13/explore/">Explore</a></li><li><a href="/pr-preview/pr-13/artificial-intelligence/">Artificial Intelligence</a></li><li><a href="/pr-preview/pr-13/engineering/">Engineering</a></li><li><a href="/pr-preview/pr-13/perspectives/">Perspectives</a></li></ul></div><div class="footer-nav-group"><span class="footer-nav-label" id="footer-build">BUILD</span><ul aria-labelledby="footer-build"><li><a href="/pr-preview/pr-13/lab/">Living Lab</a></li><li><a href="/pr-preview/pr-13/about/">About</a></li></ul></div></nav></div><div class="footer-bottom"><span>© 2026 THROUGH THE PROMPT</span><a href="#top">BACK TO TOP <span aria-hidden="true">↑</span></a></div></footer></body></html>
