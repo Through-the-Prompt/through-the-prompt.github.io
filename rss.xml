@@ -7,6 +7,14 @@
     <description>Articles and videos on AI systems, software engineering and the trade-offs that show up in production.</description>
     <language>en</language>
     <item>
+      <title>What we're building: a RAG chatbot on local AI</title>
+      <link>https://through-the-prompt.github.io/articles/rag-chatbot-local-ai-overview/</link>
+      <guid>https://through-the-prompt.github.io/articles/rag-chatbot-local-ai-overview/</guid>
+      <description>What this series builds, how a RAG chatbot works, the stack we'll use for it, and what your machine needs before we write the first line of code.</description>
+      <pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate>
+      <category>Article</category>
+    </item>
+    <item>
       <title>How to evaluate your RAG chatbot</title>
       <link>https://through-the-prompt.github.io/articles/evaluating-rag-chatbots/</link>
       <guid>https://through-the-prompt.github.io/articles/evaluating-rag-chatbots/</guid>
