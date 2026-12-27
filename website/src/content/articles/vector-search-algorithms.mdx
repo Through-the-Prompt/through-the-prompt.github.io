@@ -22,7 +22,7 @@ related:
 
 Retrieval-augmented generation (RAG) begins with a search. Every chunk of your documents is turned into a vector: a list of a few hundred numbers that captures what the text is about. A question becomes a vector too, and retrieval means finding the chunks whose vectors are **closest** to it.
 
-With 25 chunks, as in [the RAG series](../rag-ingestion-spring-ai-pgvector/), you can just compare the question with every chunk. With ten million, comparing against every one takes too long for a chat that should answer in a second.
+With 25 chunks, as in [the RAG series](../rag-chatbot-local-ai-overview/), you can just compare the question with every chunk. With ten million, comparing against every one takes too long for a chat that should answer in a second.
 
 Vector indexes solve this. This article covers the five you'll come across most: flat, LSH, IVF, HNSW and DiskANN. You won't need any maths beyond "the distance between two points."
 
